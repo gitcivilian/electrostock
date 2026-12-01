@@ -8,10 +8,10 @@ export async function request(path, options = {}) {
   return body;
 }
 
-function jsonRequest(path, method, payload) {
+function jsonRequest(path, method, payload, extraHeaders = {}) {
   return request(path, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
     body: JSON.stringify(payload),
   });
 }
@@ -65,4 +65,35 @@ export function deactivateComponent(id) {
 
 export function activateComponent(id) {
   return request(`/api/components/${encodeURIComponent(id)}/activate`, { method: 'PATCH' });
+}
+
+function actorHeaders(actor) {
+  const headers = {};
+  if (actor?.userId?.trim()) {
+    headers['X-Actor-Id'] = actor.userId.trim();
+  }
+  if (actor?.role?.trim()) {
+    headers['X-Actor-Role'] = actor.role.trim();
+  }
+  return headers;
+}
+
+export function listStockMovements({ componentId = '', movementType = '', search = '', from = '', to = '' } = {}) {
+  return request(`/api/stock/movements${buildQuery({ componentId, movementType, search, from, to })}`);
+}
+
+export function recordStockReceipt(payload, actor) {
+  return jsonRequest('/api/stock/receipts', 'POST', payload, actorHeaders(actor));
+}
+
+export function recordStockIssue(payload, actor) {
+  return jsonRequest('/api/stock/issues', 'POST', payload, actorHeaders(actor));
+}
+
+export function recordStockReturn(payload, actor) {
+  return jsonRequest('/api/stock/returns', 'POST', payload, actorHeaders(actor));
+}
+
+export function recordStockAdjustment(payload, actor) {
+  return jsonRequest('/api/stock/adjustments', 'POST', payload, actorHeaders(actor));
 }

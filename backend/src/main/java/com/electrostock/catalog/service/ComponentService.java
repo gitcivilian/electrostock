@@ -267,6 +267,7 @@ public class ComponentService {
             component.getUnit(),
             component.getStorageLocation(),
             component.getReorderThreshold(),
+            component.getCurrentStock(),
             specs,
             component.getDescription(),
             component.isActive(),

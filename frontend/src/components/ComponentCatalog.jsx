@@ -7,6 +7,7 @@ import {
   updateComponent,
 } from '../api.js';
 import { ChipIcon, CloseIcon, PinIcon, PlusIcon, SearchIcon } from './Icons.jsx';
+import StockMovementModal from './StockMovementModal.jsx';
 
 const UNIT_SUGGESTIONS = ['pcs', 'reels', 'tubes', 'trays', 'packs', 'meters', 'kits'];
 
@@ -43,6 +44,7 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
   const [form, setForm] = useState(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [stockTarget, setStockTarget] = useState(null);
 
   const activeCategories = categories.filter(category => category.active);
 
@@ -373,7 +375,7 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
                   <th>Component &amp; Specs</th>
                   <th>Category</th>
                   <th>Manufacturer / Package</th>
-                  <th>Storage &amp; Threshold</th>
+                  <th>Stock &amp; Location</th>
                   <th>Status</th>
                   <th className="actions-col">Actions</th>
                 </tr>
@@ -410,12 +412,15 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
                         {component.packageType && <div className="sub-cell">{component.packageType}</div>}
                       </td>
                       <td>
-                        <div className="location-pill">
-                          <PinIcon />
-                          <span>{component.storageLocation || '—'}</span>
+                        <div className={`stock-balance ${(component.currentStock ?? 0) <= (component.reorderThreshold ?? 0) ? 'stock-low' : ''}`}>
+                          <span>{component.currentStock ?? 0} {component.unit || 'pcs'}</span>
                         </div>
                         <div className="threshold-line">
                           Min: <strong>{component.reorderThreshold ?? 0}</strong> {component.unit || 'pcs'}
+                        </div>
+                        <div className="location-pill" style={{ marginTop: 6 }}>
+                          <PinIcon />
+                          <span>{component.storageLocation || '—'}</span>
                         </div>
                       </td>
                       <td>
@@ -425,6 +430,15 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
                       </td>
                       <td className="actions-col">
                         <div className="row-actions">
+                          <button
+                            type="button"
+                            className="secondary small"
+                            onClick={() => setStockTarget(component)}
+                            disabled={!component.active || busyId === component.id}
+                            title={component.active ? 'Record receipt, issue, return, or adjustment' : 'Activate component to record stock'}
+                          >
+                            Stock
+                          </button>
                           <button
                             type="button"
                             className="secondary small"
@@ -677,6 +691,20 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
           </div>
         </div>
       )}
+
+      <StockMovementModal
+        open={Boolean(stockTarget)}
+        initialComponent={stockTarget}
+        components={components}
+        onClose={() => setStockTarget(null)}
+        onRecorded={async movement => {
+          setNotice(
+            `Recorded ${movement.movementType} for ${movement.partNumber}: ${movement.balanceBefore} → ${movement.balanceAfter} ${movement.unit || 'pcs'}.`
+          );
+          await loadComponents();
+          await onComponentsChanged();
+        }}
+      />
     </section>
   );
 }

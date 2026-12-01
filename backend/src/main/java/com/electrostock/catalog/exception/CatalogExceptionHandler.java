@@ -62,6 +62,13 @@ public class CatalogExceptionHandler {
         ));
     }
 
+    @ExceptionHandler(ForbiddenOperationException.class)
+    public ResponseEntity<Map<String, Object>> handleForbidden(ForbiddenOperationException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+            "detail", ex.getMessage()
+        ));
+    }
+
     @ExceptionHandler({DataAccessResourceFailureException.class, MongoException.class})
     public ResponseEntity<Map<String, Object>> handleDatabaseUnavailable(Exception ex) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(

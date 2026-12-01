@@ -82,6 +82,7 @@ class ComponentServiceTest {
         assertThat(response.unit()).isEqualTo("pcs");
         assertThat(response.storageLocation()).isEqualTo("Rack A · Bin 04");
         assertThat(response.reorderThreshold()).isEqualTo(50);
+        assertThat(response.currentStock()).isZero();
         assertThat(response.specifications())
             .containsEntry("Resistance", "10 kOhm")
             .containsEntry("Tolerance", "±1%");

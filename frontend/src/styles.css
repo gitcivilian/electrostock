@@ -672,6 +672,94 @@ th {
   font-variant-numeric: tabular-nums;
 }
 
+.stock-balance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-low {
+  color: var(--warning);
+}
+
+.stock-delta-pos {
+  font-weight: 700;
+  color: var(--success);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stock-delta-neg {
+  font-weight: 700;
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.movement-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.movement-receipt {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success-border);
+}
+
+.movement-issue {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid var(--danger-border);
+}
+
+.movement-return {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  border: 1px solid var(--accent-border);
+}
+
+.movement-adjustment {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid #fedf89;
+}
+
+.component-summary-banner {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.role-pill {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 .spec-chips {
   display: flex;
   flex-wrap: wrap;
@@ -818,7 +906,16 @@ th {
   }
 }
 
+.modal-card > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .modal-header {
+  flex-shrink: 0;
   padding: 18px 24px;
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -840,6 +937,8 @@ th {
 }
 
 .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 20px 24px;
   overflow-y: auto;
   display: flex;
@@ -909,6 +1008,7 @@ th {
 }
 
 .modal-footer {
+  flex-shrink: 0;
   padding: 14px 24px;
   border-top: 1px solid var(--border);
   background: var(--surface-muted);

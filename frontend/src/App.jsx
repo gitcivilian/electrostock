@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
-import { listCategories, request } from './api.js';
+import { listCategories, listComponents, request } from './api.js';
 import CategoryCatalog from './components/CategoryCatalog.jsx';
 import ComponentCatalog from './components/ComponentCatalog.jsx';
 import { ArchiveIcon, ChipIcon, LayersIcon, RefreshIcon } from './components/Icons.jsx';
+import StockMovements from './components/StockMovements.jsx';
 
 export default function App() {
   const [healthStatus, setHealthStatus] = useState('checking');
   const [revision, setRevision] = useState(0);
   const [activeTab, setActiveTab] = useState('components');
   const [categories, setCategories] = useState([]);
+  const [allComponents, setAllComponents] = useState([]);
   const [catalogVersion, setCatalogVersion] = useState(0);
 
-  const refreshCategories = useCallback(async () => {
+  const refreshCatalogSummary = useCallback(async () => {
     try {
-      const data = await listCategories({ status: 'ALL' });
-      setCategories(data);
+      const [categoryList, componentList] = await Promise.all([
+        listCategories({ status: 'ALL' }),
+        listComponents({ status: 'ALL' }),
+      ]);
+      setCategories(categoryList);
+      setAllComponents(componentList);
     } catch {
-      // Errors are surfaced by the active catalog view and health banner.
+      // Errors are surfaced by the active view and health banner.
     }
   }, []);
 
@@ -28,7 +34,7 @@ export default function App() {
         const up = body?.status === 'UP';
         setHealthStatus(up ? 'connected' : 'unavailable');
         if (up) {
-          refreshCategories().then(() => setCatalogVersion(value => value + 1));
+          refreshCatalogSummary().then(() => setCatalogVersion(value => value + 1));
         }
       })
       .catch(() => {
@@ -37,10 +43,10 @@ export default function App() {
         }
       });
     return () => controller.abort();
-  }, [revision, refreshCategories]);
+  }, [revision, refreshCatalogSummary]);
 
   async function handleCatalogMutation() {
-    await refreshCategories();
+    await refreshCatalogSummary();
     setCatalogVersion(value => value + 1);
   }
 
@@ -60,12 +66,12 @@ export default function App() {
             </div>
             <div>
               <h1 className="brand-title">ElectroStock</h1>
-              <p className="brand-subtitle">Electronics Inventory &amp; Component Catalog</p>
+              <p className="brand-subtitle">Electronics Inventory &amp; Stock Control</p>
             </div>
           </div>
 
           <div className="topbar-actions">
-            <nav className="nav-tabs" aria-label="Catalog sections">
+            <nav className="nav-tabs" aria-label="Workspace sections">
               <button
                 type="button"
                 className={`nav-tab ${activeTab === 'components' ? 'is-active' : ''}`}
@@ -81,6 +87,13 @@ export default function App() {
               >
                 <span>Categories</span>
                 <span className="tab-count">{categories.length}</span>
+              </button>
+              <button
+                type="button"
+                className={`nav-tab ${activeTab === 'movements' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('movements')}
+              >
+                <span>Stock Movements</span>
               </button>
             </nav>
 
@@ -142,21 +155,32 @@ export default function App() {
           </article>
         </section>
 
-        {activeTab === 'components' ? (
+        {activeTab === 'components' && (
           <ComponentCatalog
             key={`components-${catalogVersion}`}
             categories={categories}
-            onComponentsChanged={refreshCategories}
+            onComponentsChanged={refreshCatalogSummary}
             onSwitchToCategories={() => setActiveTab('categories')}
           />
-        ) : (
+        )}
+
+        {activeTab === 'categories' && (
           <CategoryCatalog onCategoriesChanged={handleCatalogMutation} />
+        )}
+
+        {activeTab === 'movements' && (
+          <StockMovements
+            key={`movements-${catalogVersion}`}
+            components={allComponents}
+            onStockChanged={refreshCatalogSummary}
+            onSwitchToComponents={() => setActiveTab('components')}
+          />
         )}
       </main>
 
       <footer className="app-footer">
-        <span>ElectroStock · Member 2 Catalog Workspace</span>
-        <span>Spring Boot · MongoDB Atlas · Soft-deactivation preserves audit integrity</span>
+        <span>ElectroStock · Member 2 Catalog &amp; Stock Workspace</span>
+        <span>Spring Boot · MongoDB Atlas · Immutable stock movement ledger</span>
       </footer>
     </div>
   );

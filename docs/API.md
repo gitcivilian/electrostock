@@ -27,3 +27,14 @@ When Spring Boot runs normally, Actuator checks MongoDB connectivity and returns
 - `PUT /api/components/{id}` — Update component details, specifications, unit, storage location, and reorder threshold.
 - `PATCH /api/components/{id}/deactivate` — Soft-deactivate a component.
 - `PATCH /api/components/{id}/activate` — Reactivate a component (requires its assigned category to be active).
+
+## Stock Movements (`/api/stock`)
+
+All stock mutations update the component's `currentStock` atomically and append an immutable entry to `stock_movements` (rejecting movements on inactive components or insufficient-stock reductions with `409 Conflict`).
+
+- `POST /api/stock/receipts` — Record incoming stock (`componentId`, `quantity >= 1`, optional `referenceType`, `referenceNumber`, `idempotencyKey`, `reason`). Also exposed via `StockService.recordVerifiedGoodsReceipt(...)` so Member 3's verified goods receipts update stock exactly once.
+- `POST /api/stock/issues` — Record outgoing stock (`componentId`, `quantity >= 1`, optional `referenceNumber`, `reason`). Fails with `409 Conflict` if `currentStock < quantity`.
+- `POST /api/stock/returns` — Record returned stock (`componentId`, `quantity >= 1`, required `reason`, optional `referenceNumber`).
+- `POST /api/stock/adjustments` — Record manual inventory corrections (`componentId`, non-zero `quantityDelta`, required `reason`, optional `referenceNumber`). Restricted to `ADMIN` / `STOREKEEPER` (`403 Forbidden` otherwise; integrates with Spring Security principals or interim `X-Actor-Role` / `X-Actor-Id` headers).
+- `GET /api/stock/movements?componentId=&movementType=&search=&from=&to=` — Query auditable movement ledger entries ordered newest first.
+- `GET /api/stock/movements/{id}` — Retrieve a single stock movement record.

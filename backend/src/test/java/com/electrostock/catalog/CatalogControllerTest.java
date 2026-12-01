@@ -78,19 +78,19 @@ class CatalogControllerTest {
     void createsUpdatesAndDeactivatesComponent() throws Exception {
         ComponentResponse created = new ComponentResponse(
             "cmp-1", "MCU-ESP32-WROOM", "ESP32-WROOM-32", "cat-2", "MCU", "Microcontrollers", true,
-            "Espressif", "SMD-38", "pcs", "Cabinet B · Tray 2", 15,
+            "Espressif", "SMD-38", "pcs", "Cabinet B · Tray 2", 15, 0,
             Map.of("Voltage", "3.3V", "Flash", "4MB"),
             "Wi-Fi & BLE MCU", true, Instant.now(), Instant.now()
         );
         ComponentResponse updated = new ComponentResponse(
             "cmp-1", "MCU-ESP32-WROOM", "ESP32-WROOM-32E", "cat-2", "MCU", "Microcontrollers", true,
-            "Espressif", "SMD-38", "trays", "Cabinet B · Tray 3", 20,
+            "Espressif", "SMD-38", "trays", "Cabinet B · Tray 3", 20, 0,
             Map.of("Voltage", "3.3V", "Flash", "8MB"),
             "Updated revision", true, Instant.now(), Instant.now()
         );
         ComponentResponse deactivated = new ComponentResponse(
             "cmp-1", "MCU-ESP32-WROOM", "ESP32-WROOM-32E", "cat-2", "MCU", "Microcontrollers", true,
-            "Espressif", "SMD-38", "trays", "Cabinet B · Tray 3", 20,
+            "Espressif", "SMD-38", "trays", "Cabinet B · Tray 3", 20, 0,
             Map.of("Voltage", "3.3V", "Flash", "8MB"),
             "Updated revision", false, Instant.now(), Instant.now()
         );
