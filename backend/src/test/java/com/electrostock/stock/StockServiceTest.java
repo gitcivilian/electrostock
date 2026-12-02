@@ -21,7 +21,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
@@ -213,7 +212,7 @@ class StockServiceTest {
     }
 
     @Test
-    void rollsBackComponentBalanceIfLedgerSaveFails() {
+    void propagatesLedgerFailureToTransactionManagerWithoutCompensatingWrite() {
         Component activeComponent = component("cmp-1", "RES-10K-0603", "10k Resistor", "pcs", true, 10);
         Component updatedComponent = component("cmp-1", "RES-10K-0603", "10k Resistor", "pcs", true, 20);
         when(componentRepository.findById("cmp-1")).thenReturn(Optional.of(activeComponent));
@@ -226,11 +225,10 @@ class StockServiceTest {
             new StockReceiptRequest("cmp-1", 10, null, null, null, null),
             new StockActor("store1", StockRole.STOREKEEPER)
         ))
-            .isInstanceOf(IllegalStateException.class);
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("DB write failed");
 
-        ArgumentCaptor<Update> rollbackCaptor = ArgumentCaptor.forClass(Update.class);
-        verify(mongoTemplate).updateFirst(any(Query.class), rollbackCaptor.capture(), eq(Component.class));
-        assertThat(rollbackCaptor.getValue().getUpdateObject().toJson()).contains("-10");
+        verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class), eq(Component.class));
     }
 
     private static Component component(

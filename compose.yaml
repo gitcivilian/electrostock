@@ -3,11 +3,13 @@ services:
     image: mongo:8.0
     entrypoint:
       - bash
-      - -ec
+      - -euc
       - |
+        set -o pipefail
         if [ ! -s /data/db/.replica-key ]; then
           umask 077
-          openssl rand -base64 756 > /data/db/.replica-key
+          head -c 756 /dev/urandom | base64 > /data/db/.replica-key.tmp
+          mv /data/db/.replica-key.tmp /data/db/.replica-key
         fi
         chmod 0400 /data/db/.replica-key
         chown mongodb:mongodb /data/db/.replica-key
