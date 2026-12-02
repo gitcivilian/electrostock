@@ -9,7 +9,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. Start the backend on port 8080 (with `MONGODB_URI` configured in root `.env`) to see **Backend & MongoDB connected.** Use **Check connection** to retry the health check.
+Start MongoDB using the [root setup instructions](../README.md#run-on-windows), then start Spring Boot on port 8080. Open http://127.0.0.1:5173 and look for **MongoDB Connected**. Use **Re-check connection** to retry after starting either service.
 
 ## Files
 

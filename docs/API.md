@@ -8,7 +8,7 @@
 {"status":"UP"}
 ```
 
-When Spring Boot runs normally, Actuator checks MongoDB connectivity and returns HTTP `503` with `{"status":"DOWN"}` if the database is unreachable.
+React requests `/actuator/health` through the Vite proxy. Spring Boot checks MongoDB connectivity and returns HTTP `503` with `{"status":"DOWN"}` if the database is unreachable.
 
 ## Categories (`/api/categories`)
 
