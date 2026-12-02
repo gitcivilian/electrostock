@@ -10,7 +10,7 @@ Electronics inventory and procurement management university project.
 | 2 | Ganamoorthy / `Ganamoorthy` | React/Vite foundation, landing page, backend connection check |
 | 3 | Name / GitHub to be added | Supplier and procurement module; work planned |
 
-Member 3's implementation has not started. Local MongoDB is configured; authentication, inventory, stock movements, and procurement remain future milestones.
+Member 3's implementation has not started. The component and category catalog uses MongoDB; authentication, stock movements, and procurement remain future milestones.
 
 ## Separate tasks for the three members
 
@@ -36,8 +36,8 @@ Each member owns the Spring Boot APIs, React screens, tests, and documentation f
 
 - [x] Set up React/Vite, the landing page, and basic responsive styles.
 - [x] Add the backend connection check, frontend build instructions, and frontend CI.
-- [ ] Implement component/category records and create, edit, search, filter, and deactivate workflows.
-- [ ] Add component specifications, units, storage locations, and reorder thresholds.
+- [x] Implement component/category records and create, edit, search, filter, and deactivate workflows.
+- [x] Add component specifications, units, storage locations, and reorder thresholds.
 - [ ] Implement stock receipts, issues, returns, and authorized adjustments.
 - [ ] Update stock balances and the transaction ledger atomically; prevent insufficient-stock issues.
 - [ ] Build stock movement forms and auditable history screens.
