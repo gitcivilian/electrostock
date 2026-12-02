@@ -30,6 +30,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class StockService {
@@ -51,6 +52,7 @@ public class StockService {
         this.authorizationService = authorizationService;
     }
 
+    @Transactional("stockTransactionManager")
     public StockMovementResponse recordReceipt(StockReceiptRequest request, StockActor actor) {
         String referenceType = CatalogQueryHelper.trimToNull(request.referenceType());
         return executeMovement(new StockMovementCommand(
@@ -70,6 +72,7 @@ public class StockService {
      * Reusable entry point for Member 3's verified goods receipts so each
      * verified delivery line updates inventory exactly once.
      */
+    @Transactional("stockTransactionManager")
     public StockMovementResponse recordVerifiedGoodsReceipt(
         String componentId,
         int quantity,
@@ -99,10 +102,11 @@ public class StockService {
             idempotencyKey,
             notes,
             performedBy,
-            role != null ? role : StockRole.PROCUREMENT_OFFICER
+            role
         ));
     }
 
+    @Transactional("stockTransactionManager")
     public StockMovementResponse recordIssue(StockIssueRequest request, StockActor actor) {
         return executeMovement(new StockMovementCommand(
             request.componentId(),
@@ -117,6 +121,7 @@ public class StockService {
         ));
     }
 
+    @Transactional("stockTransactionManager")
     public StockMovementResponse recordReturn(StockReturnRequest request, StockActor actor) {
         return executeMovement(new StockMovementCommand(
             request.componentId(),
@@ -131,6 +136,7 @@ public class StockService {
         ));
     }
 
+    @Transactional("stockTransactionManager")
     public StockMovementResponse recordAdjustment(StockAdjustmentRequest request, StockActor actor) {
         return executeMovement(new StockMovementCommand(
             request.componentId(),
@@ -145,7 +151,7 @@ public class StockService {
         ));
     }
 
-    public StockMovementResponse executeMovement(StockMovementCommand command) {
+    private StockMovementResponse executeMovement(StockMovementCommand command) {
         if (command == null || command.movementType() == null) {
             throw new BusinessRuleException(HttpStatus.BAD_REQUEST, "Stock movement command and type are required.");
         }
@@ -226,18 +232,8 @@ public class StockService {
         try {
             StockMovement saved = stockMovementRepository.save(movement);
             return toResponse(saved);
-        } catch (RuntimeException ex) {
-            mongoTemplate.updateFirst(
-                Query.query(Criteria.where("_id").is(componentId)),
-                new Update().inc("currentStock", -delta),
-                Component.class
-            );
-            if (ex instanceof DuplicateKeyException) {
-                throw new DuplicateResourceException(
-                    "Duplicate stock movement rejected for reference key '" + idempotencyKey + "'."
-                );
-            }
-            throw ex;
+        } catch (DuplicateKeyException ex) {
+            throw new DuplicateResourceException("Duplicate stock movement rejected.");
         }
     }
 
@@ -304,6 +300,11 @@ public class StockService {
         Criteria criteria = Criteria.where("_id").is(componentId).and("active").is(true);
         if (delta < 0) {
             criteria = criteria.and("currentStock").gte(Math.abs(delta));
+        } else {
+            criteria = criteria.andOperator(new Criteria().orOperator(
+                Criteria.where("currentStock").exists(false),
+                Criteria.where("currentStock").lte(Integer.MAX_VALUE - delta)
+            ));
         }
         return Query.query(criteria);
     }
@@ -317,6 +318,9 @@ public class StockService {
                 "Component '" + latest.getPartNumber() + "' is inactive. Reactivate it before recording stock movements."
             );
         }
+        if (delta > 0) {
+            return new BusinessRuleException(HttpStatus.CONFLICT, "Movement would exceed the supported stock balance.");
+        }
         return new BusinessRuleException(
             HttpStatus.CONFLICT,
             "Insufficient stock for '" + latest.getPartNumber() + "': available "
@@ -326,6 +330,9 @@ public class StockService {
     }
 
     private static void validateQuantityDelta(StockMovementType movementType, int delta) {
+        if (delta == Integer.MIN_VALUE) {
+            throw new BusinessRuleException(HttpStatus.BAD_REQUEST, "Stock quantity change is out of range.");
+        }
         switch (movementType) {
             case RECEIPT, RETURN -> {
                 if (delta <= 0) {

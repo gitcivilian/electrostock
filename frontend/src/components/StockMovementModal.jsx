@@ -14,13 +14,6 @@ const MOVEMENT_TYPES = [
   { value: 'ADJUSTMENT', label: 'Adjustment (+/-)' },
 ];
 
-const ROLES = [
-  { value: 'STOREKEEPER', label: 'STOREKEEPER' },
-  { value: 'ADMIN', label: 'ADMIN' },
-  { value: 'PROCUREMENT_OFFICER', label: 'PROCUREMENT_OFFICER' },
-  { value: 'REQUESTER', label: 'REQUESTER' },
-];
-
 export default function StockMovementModal({
   open,
   initialComponent = null,
@@ -37,12 +30,12 @@ export default function StockMovementModal({
   const [referenceNumber, setReferenceNumber] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [reason, setReason] = useState('');
-  const [actorId, setActorId] = useState('ganamoorthy');
-  const [actorRole, setActorRole] = useState('STOREKEEPER');
+  const [operatorToken, setOperatorToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    setOperatorToken('');
     if (!open) return;
     setMovementType('RECEIPT');
     setComponentId(initialComponent?.id || activeComponents[0]?.id || '');
@@ -83,7 +76,7 @@ export default function StockMovementModal({
       return;
     }
 
-    const actor = { userId: actorId, role: actorRole };
+    const token = operatorToken.trim();
     const trimmedRef = referenceNumber.trim();
     const trimmedReason = reason.trim();
 
@@ -107,7 +100,7 @@ export default function StockMovementModal({
             referenceNumber: trimmedRef,
             reason: trimmedReason,
           },
-          actor
+          token
         );
       } else {
         const parsedQty = Number.parseInt(quantity, 10);
@@ -125,7 +118,7 @@ export default function StockMovementModal({
               idempotencyKey: idempotencyKey.trim() || null,
               reason: trimmedReason,
             },
-            actor
+            token
           );
         } else if (movementType === 'ISSUE') {
           result = await recordStockIssue(
@@ -135,7 +128,7 @@ export default function StockMovementModal({
               referenceNumber: trimmedRef,
               reason: trimmedReason,
             },
-            actor
+            token
           );
         } else {
           result = await recordStockReturn(
@@ -145,7 +138,7 @@ export default function StockMovementModal({
               referenceNumber: trimmedRef,
               reason: trimmedReason,
             },
-            actor
+            token
           );
         }
       }
@@ -330,28 +323,18 @@ export default function StockMovementModal({
 
             <div className="spec-section">
               <div className="spec-header">
-                <span>Operator Context (interim until Member 1 login integration)</span>
+                <span>Local operator credentials</span>
               </div>
               <div className="form-grid">
                 <label>
-                  <span>Acting user</span>
+                  <span>Local stock operator token</span>
                   <input
-                    type="text"
-                    maxLength={60}
-                    value={actorId}
-                    onChange={event => setActorId(event.target.value)}
-                    placeholder="e.g. ganamoorthy"
+                    type="password"
+                    maxLength={64}
+                    autoComplete="off"
+                    value={operatorToken}
+                    onChange={event => setOperatorToken(event.target.value)}
                   />
-                </label>
-                <label>
-                  <span>Acting role</span>
-                  <select value={actorRole} onChange={event => setActorRole(event.target.value)}>
-                    {ROLES.map(role => (
-                      <option key={role.value} value={role.value}>
-                        {role.label}
-                      </option>
-                    ))}
-                  </select>
                 </label>
               </div>
             </div>

@@ -24,14 +24,16 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = StockMovementController.class)
+@WebMvcTest(controllers = StockMovementController.class, properties = "STOCK_LOCAL_OPERATOR_TOKEN=" + StockMovementControllerTest.TOKEN)
 @Import({CatalogExceptionHandler.class, StockAuthorizationService.class})
 class StockMovementControllerTest {
+    static final String TOKEN = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     @Autowired
     private MockMvc mvc;
@@ -46,15 +48,18 @@ class StockMovementControllerTest {
         StockMovementResponse ret = movement("mov-3", StockMovementType.RETURN, 4, 40, 44, "STOREKEEPER");
         StockMovementResponse adjustment = movement("mov-4", StockMovementType.ADJUSTMENT, -2, 44, 42, "ADMIN");
 
-        when(stockService.recordReceipt(any(), any())).thenReturn(receipt);
+        when(stockService.recordReceipt(any(), eq(new StockActor("proc-1", StockRole.PROCUREMENT_OFFICER))))
+            .thenReturn(receipt);
         when(stockService.recordIssue(any(), any())).thenReturn(issue);
         when(stockService.recordReturn(any(), any())).thenReturn(ret);
         when(stockService.recordAdjustment(any(), eq(new StockActor("admin-1", StockRole.ADMIN))))
             .thenReturn(adjustment);
 
         mvc.perform(post("/api/stock/receipts")
-                .header("X-Actor-Id", "proc-1")
-                .header("X-Actor-Role", "PROCUREMENT_OFFICER")
+                .principal(() -> "proc-1").with(request -> {
+                    request.addUserRole("PROCUREMENT_OFFICER");
+                    return request;
+                })
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"componentId\":\"cmp-1\",\"quantity\":50,\"referenceNumber\":\"GRN-1\"}"))
             .andExpect(status().isCreated())
@@ -62,6 +67,7 @@ class StockMovementControllerTest {
             .andExpect(jsonPath("$.balanceAfter").value(50));
 
         mvc.perform(post("/api/stock/issues")
+                .header("Authorization", "Bearer " + TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"componentId\":\"cmp-1\",\"quantity\":10,\"referenceNumber\":\"WO-1\"}"))
             .andExpect(status().isCreated())
@@ -69,6 +75,7 @@ class StockMovementControllerTest {
             .andExpect(jsonPath("$.balanceAfter").value(40));
 
         mvc.perform(post("/api/stock/returns")
+                .header("Authorization", "Bearer " + TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"componentId\":\"cmp-1\",\"quantity\":4,\"reason\":\"Unused spares\"}"))
             .andExpect(status().isCreated())
@@ -76,8 +83,10 @@ class StockMovementControllerTest {
             .andExpect(jsonPath("$.balanceAfter").value(44));
 
         mvc.perform(post("/api/stock/adjustments")
-                .header("X-Actor-Id", "admin-1")
-                .header("X-Actor-Role", "ADMIN")
+                .principal(() -> "admin-1").with(request -> {
+                    request.addUserRole("ADMIN");
+                    return request;
+                })
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"componentId\":\"cmp-1\",\"quantityDelta\":-2,\"reason\":\"Damaged in bin\"}"))
             .andExpect(status().isCreated())
@@ -91,11 +100,26 @@ class StockMovementControllerTest {
             .thenThrow(new ForbiddenOperationException("Manual stock adjustments require ADMIN or STOREKEEPER authorization."));
 
         mvc.perform(post("/api/stock/adjustments")
-                .header("X-Actor-Role", "REQUESTER")
+                .principal(() -> "requester-1").with(request -> {
+                    request.addUserRole("REQUESTER");
+                    return request;
+                })
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"componentId\":\"cmp-1\",\"quantityDelta\":-1,\"reason\":\"Audit fix\"}"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.detail").value("Manual stock adjustments require ADMIN or STOREKEEPER authorization."));
+    }
+
+    @Test
+    void rejectsUnverifiedStockWriters() throws Exception {
+        var write = post("/api/stock/receipts").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"componentId\":\"cmp-1\",\"quantity\":1}");
+        mvc.perform(write).andExpect(status().isUnauthorized());
+        mvc.perform(write.header("X-Actor-Role", "ADMIN"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(write.header("Authorization", "Bearer wrong"))
+            .andExpect(status().isUnauthorized());
+        verifyNoInteractions(stockService);
     }
 
     @Test
@@ -121,6 +145,7 @@ class StockMovementControllerTest {
             .thenReturn(List.of(movement("mov-2", StockMovementType.ISSUE, -10, 50, 40, "STOREKEEPER")));
 
         mvc.perform(post("/api/stock/issues")
+                .header("Authorization", "Bearer " + TOKEN)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"componentId\":\"cmp-1\",\"quantity\":99}"))
             .andExpect(status().isConflict())
