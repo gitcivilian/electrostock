@@ -50,7 +50,8 @@ class StockMovementControllerTest {
 
         when(stockService.recordReceipt(any(), eq(new StockActor("proc-1", StockRole.PROCUREMENT_OFFICER))))
             .thenReturn(receipt);
-        when(stockService.recordIssue(any(), any())).thenReturn(issue);
+        when(stockService.recordIssue(any(), eq(new StockActor("local-stock-operator", StockRole.STOREKEEPER))))
+            .thenReturn(issue);
         when(stockService.recordReturn(any(), any())).thenReturn(ret);
         when(stockService.recordAdjustment(any(), eq(new StockActor("admin-1", StockRole.ADMIN))))
             .thenReturn(adjustment);
@@ -68,6 +69,7 @@ class StockMovementControllerTest {
 
         mvc.perform(post("/api/stock/issues")
                 .header("Authorization", "Bearer " + TOKEN)
+                .header("X-Actor-Role", "ADMIN")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"componentId\":\"cmp-1\",\"quantity\":10,\"referenceNumber\":\"WO-1\"}"))
             .andExpect(status().isCreated())
@@ -118,6 +120,15 @@ class StockMovementControllerTest {
         mvc.perform(write.header("X-Actor-Role", "ADMIN"))
             .andExpect(status().isUnauthorized());
         mvc.perform(write.header("Authorization", "Bearer wrong"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/stock/receipts")
+                .header("Authorization", "Bearer " + TOKEN)
+                .with(request -> {
+                    request.setRemoteAddr("192.0.2.10");
+                    return request;
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"componentId\":\"cmp-1\",\"quantity\":1}"))
             .andExpect(status().isUnauthorized());
         verifyNoInteractions(stockService);
     }

@@ -22,7 +22,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -107,7 +109,7 @@ public class ComponentService {
     }
 
     public ComponentResponse update(String id, ComponentRequest request) {
-        Component component = findComponentOrThrow(id);
+        Component component = findVersionedComponent(id);
         String partNumber = request.partNumber().trim();
         String partNumberNormalized = normalizePartNumber(partNumber);
         if (componentRepository.existsByPartNumberNormalizedAndIdNot(partNumberNormalized, id)) {
@@ -131,7 +133,7 @@ public class ComponentService {
     }
 
     public ComponentResponse deactivate(String id) {
-        Component component = findComponentOrThrow(id);
+        Component component = findVersionedComponent(id);
         if (component.isActive()) {
             component.setActive(false);
             component.setUpdatedAt(Instant.now());
@@ -142,7 +144,7 @@ public class ComponentService {
     }
 
     public ComponentResponse activate(String id) {
-        Component component = findComponentOrThrow(id);
+        Component component = findVersionedComponent(id);
         Category category = requireActiveCategory(component.getCategoryId());
         if (!component.isActive()) {
             component.setActive(true);
@@ -155,6 +157,17 @@ public class ComponentService {
     private Component findComponentOrThrow(String id) {
         return componentRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Component not found: " + id));
+    }
+
+    private Component findVersionedComponent(String id) {
+        Component component = findComponentOrThrow(id);
+        if (component.getVersion() != null) {
+            return component;
+        }
+        // Catalog records created before stock tracking have no optimistic-lock version.
+        mongoTemplate.updateFirst(Query.query(Criteria.where("_id").is(id).and("version").is(null)),
+            new Update().set("version", 0L), Component.class);
+        return findComponentOrThrow(id);
     }
 
     private Category findCategoryOrThrow(String categoryId) {

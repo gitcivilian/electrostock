@@ -8,7 +8,7 @@
 {"status":"UP"}
 ```
 
-When Spring Boot runs normally, Actuator checks MongoDB connectivity and returns HTTP `503` with `{"status":"DOWN"}` if the database is unreachable.
+React requests `/actuator/health` through the Vite proxy. Spring Boot checks MongoDB connectivity and returns HTTP `503` with `{"status":"DOWN"}` if the database is unreachable.
 
 ## Categories (`/api/categories`)
 
@@ -30,11 +30,11 @@ When Spring Boot runs normally, Actuator checks MongoDB connectivity and returns
 
 ## Stock Movements (`/api/stock`)
 
-All stock mutations update the component's `currentStock` atomically and append an immutable entry to `stock_movements` (rejecting movements on inactive components or insufficient-stock reductions with `409 Conflict`).
+Every stock write commits the component's `currentStock` and a new `stock_movements` entry in the same MongoDB transaction. Stock writes require a verified principal with a server-assigned role or the [local operator token](../README.md#local-stock-writes) as an `Authorization: Bearer` credential. Missing or invalid credentials return `401`; a verified user without permission receives `403`. Competing writes, inactive components, and insufficient stock return `409`.
 
 - `POST /api/stock/receipts` — Record incoming stock (`componentId`, `quantity >= 1`, optional `referenceType`, `referenceNumber`, `idempotencyKey`, `reason`). Also exposed via `StockService.recordVerifiedGoodsReceipt(...)` so Member 3's verified goods receipts update stock exactly once.
 - `POST /api/stock/issues` — Record outgoing stock (`componentId`, `quantity >= 1`, optional `referenceNumber`, `reason`). Fails with `409 Conflict` if `currentStock < quantity`.
 - `POST /api/stock/returns` — Record returned stock (`componentId`, `quantity >= 1`, required `reason`, optional `referenceNumber`).
-- `POST /api/stock/adjustments` — Record manual inventory corrections (`componentId`, non-zero `quantityDelta`, required `reason`, optional `referenceNumber`). Restricted to `ADMIN` / `STOREKEEPER` (`403 Forbidden` otherwise; integrates with Spring Security principals or interim `X-Actor-Role` / `X-Actor-Id` headers).
+- `POST /api/stock/adjustments` — Record manual inventory corrections (`componentId`, non-zero `quantityDelta`, required `reason`, optional `referenceNumber`). Restricted to `ADMIN` / `STOREKEEPER`.
 - `GET /api/stock/movements?componentId=&movementType=&search=&from=&to=` — Query auditable movement ledger entries ordered newest first.
 - `GET /api/stock/movements/{id}` — Retrieve a single stock movement record.

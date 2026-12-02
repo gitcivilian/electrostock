@@ -194,6 +194,7 @@ public class StockService {
         Query atomicQuery = buildAtomicBalanceQuery(componentId, delta);
         Update atomicUpdate = new Update()
             .inc("currentStock", delta)
+            .inc("version", 1L)
             .set("updatedAt", now);
 
         Component updated = mongoTemplate.findAndModify(
