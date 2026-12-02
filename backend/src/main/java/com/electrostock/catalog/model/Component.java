@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
@@ -33,6 +34,11 @@ public class Component {
     private String storageLocation;
 
     private int reorderThreshold;
+
+    private int currentStock;
+
+    @Version
+    private Long version;
 
     private Map<String, String> specifications = new LinkedHashMap<>();
 
@@ -128,6 +134,22 @@ public class Component {
 
     public void setReorderThreshold(int reorderThreshold) {
         this.reorderThreshold = reorderThreshold;
+    }
+
+    public int getCurrentStock() {
+        return currentStock;
+    }
+
+    public void setCurrentStock(int currentStock) {
+        this.currentStock = currentStock;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 
     public Map<String, String> getSpecifications() {

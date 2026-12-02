@@ -20,7 +20,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: sh ./mvnw --batch-mode verify
+      - name: Verify backend with a MongoDB replica set
+        run: |
+          export MONGO_ROOT_PASSWORD="$(openssl rand -hex 32)"
+          export MONGO_APP_PASSWORD="$(openssl rand -hex 32)"
+          docker compose -f ../compose.yaml up -d --wait --wait-timeout 120
+          export STOCK_TEST_MONGODB_URI="mongodb://electrostock_app:${MONGO_APP_PASSWORD}@127.0.0.1:27017/electrostock?authSource=electrostock&replicaSet=rs0&directConnection=true"
+          sh ./mvnw --batch-mode verify
 
   frontend:
     runs-on: ubuntu-latest

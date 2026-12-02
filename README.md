@@ -10,7 +10,7 @@ Electronics inventory and procurement management university project.
 | 2 | Ganamoorthy / `Ganamoorthy` | React/Vite foundation, landing page, backend connection check |
 | 3 | Name / GitHub to be added | Supplier and procurement module; work planned |
 
-Member 3's implementation has not started. The component and category catalog uses MongoDB; authentication, stock movements, and procurement remain future milestones.
+Member 3's implementation has not started. The component and category catalog and stock movements use MongoDB; team login and procurement remain future milestones.
 
 ## Separate tasks for the three members
 
@@ -38,11 +38,11 @@ Each member owns the Spring Boot APIs, React screens, tests, and documentation f
 - [x] Add the backend connection check, frontend build instructions, and frontend CI.
 - [x] Implement component/category records and create, edit, search, filter, and deactivate workflows.
 - [x] Add component specifications, units, storage locations, and reorder thresholds.
-- [ ] Implement stock receipts, issues, returns, and authorized adjustments.
-- [ ] Update stock balances and the transaction ledger atomically; prevent insufficient-stock issues.
-- [ ] Build stock movement forms and auditable history screens.
+- [x] Implement stock receipts, issues, returns, and authorized adjustments.
+- [x] Update stock balances and the transaction ledger atomically; prevent insufficient-stock issues.
+- [x] Build stock movement forms and auditable history screens.
 - [ ] Implement low-stock indicators, inventory dashboard data, and filtered CSV reports.
-- [ ] Test validation, stock rollback, and concurrent stock updates.
+- [x] Test validation, stock rollback, and concurrent stock updates.
 - [ ] Document the inventory schema and stock-accounting rules.
 
 ### Member 3 — name and GitHub account to be added
@@ -88,7 +88,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\initialize-loc
 docker compose up -d --wait
 ```
 
-The setup script generates two local passwords in the Git-ignored `.env` file without printing them. Compose initializes `electrostock` and gives `electrostock_app` read/write access only to that database. Keep `.env` private. Run `docker compose stop` to stop MongoDB without losing data.
+The setup script generates two local passwords in the Git-ignored `.env` file without printing them. Compose starts a local single-node MongoDB replica set so stock transactions work, and gives `electrostock_app` read/write access only to `electrostock`. Keep `.env` private. Run `docker compose stop` to stop MongoDB without losing data. If upgrading from the previous Compose setup, back up the database and rerun `docker compose up -d --wait` with the same `.env` and volume; do not remove the volume.
 
 Open two PowerShell terminals from the repository root.
 
@@ -109,9 +109,15 @@ npm run dev
 
 Open **http://127.0.0.1:5173**. Backend health: **http://127.0.0.1:8080/actuator/health**. Stop servers using `Ctrl+C`.
 
-Vite forwards `/actuator` and future `/api` requests to Spring Boot on port 8080. Both servers bind to loopback for local development.
+Vite forwards `/actuator` and `/api` requests to Spring Boot on port 8080. Both servers bind to loopback for local development.
 
 On Linux/macOS, copy `.env.example` to `.env` and replace both placeholders with different random hex passwords (for example, generate each with `openssl rand -hex 32`). Use the same Compose command, then run `sh ./mvnw spring-boot:run` inside `backend`. The launcher requires `curl`, `tar`, and `sha512sum` or `shasum`. Maven 3.9.11 is downloaded to ignored `backend/.tools/` and checksum-verified.
+
+## Local stock writes
+
+Until team login is available, local stock writes are disabled unless a local operator token is configured. Generate a separate random 32-byte value, encode it as 64 hexadecimal characters, and set `STOCK_LOCAL_OPERATOR_TOKEN` in the Git-ignored root `.env`. `openssl rand -hex 32` can generate the value. Restart Spring Boot and enter the token in the **Record Stock Movement** form. The server assigns the `STOREKEEPER` role; the form does not save the token. Use this token only with both servers on loopback and never enable it behind a public proxy.
+
+If you override `MONGODB_URI`, use a MongoDB replica set or sharded cluster for stock writes. A standalone MongoDB server cannot commit both writes together.
 
 ## Verify
 
@@ -123,7 +129,7 @@ On Linux/macOS, copy `.env.example` to `.env` and replace both placeholders with
 npm run build
 ```
 
-The backend test checks application startup and the health endpoint without requiring MongoDB in CI. To verify the live database connection, start MongoDB and Spring Boot, then open the health URL above; expect `{"status":"UP"}`. The frontend build generates `frontend/dist/`. Static deployment will need a reverse proxy for backend requests; Vite's development proxy is not included in the build.
+Backend unit tests run without MongoDB. CI also starts the local replica set to verify transaction rollback and concurrent stock issues. To run those integration tests locally, set `STOCK_TEST_MONGODB_URI` to a disposable test database on a replica set before running Maven. To verify the live application connection, open the health URL above and expect `{"status":"UP"}`. The frontend build generates `frontend/dist/`; a static deployment needs a reverse proxy for backend requests.
 
 ## Structure
 

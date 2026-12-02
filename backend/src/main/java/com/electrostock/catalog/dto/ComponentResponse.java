@@ -16,6 +16,7 @@ public record ComponentResponse(
     String unit,
     String storageLocation,
     int reorderThreshold,
+    int currentStock,
     Map<String, String> specifications,
     String description,
     boolean active,

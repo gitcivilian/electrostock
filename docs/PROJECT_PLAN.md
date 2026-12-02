@@ -19,7 +19,7 @@ Java 21, Spring Boot 3.5.7, React 19, Vite 7, Maven and npm. The local `electros
 - Future assigned work: suppliers, procurement, goods receipts and procurement reports.
 - Shared: MongoDB document models and indexes, API contracts, integration testing and deployment.
 
-Planned domain architecture: React -> Spring Boot controllers -> services -> Spring Data MongoDB -> MongoDB. If stock balances and ledger entries require multi-document transactions, configure a replica set before implementing that workflow; the local standalone container is only a development scaffold.
+Domain architecture: React -> Spring Boot controllers -> services -> Spring Data MongoDB -> MongoDB. The local single-node replica set supports multi-document transactions for the stock balance and ledger; it is for development only.
 
 Stock changes must eventually update the balance and an immutable movement ledger atomically. Purchase orders must not increase stock; verified goods receipts must increase it exactly once.
 
