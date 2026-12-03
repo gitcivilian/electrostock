@@ -31,9 +31,10 @@ public class ComponentController {
     public List<ComponentResponse> list(
         @RequestParam(required = false) String search,
         @RequestParam(required = false) String categoryId,
-        @RequestParam(required = false, defaultValue = "ALL") String status
+        @RequestParam(required = false, defaultValue = "ALL") String status,
+        @RequestParam(required = false, defaultValue = "false") boolean lowStockOnly
     ) {
-        return componentService.list(search, categoryId, status);
+        return componentService.list(search, categoryId, status, lowStockOnly);
     }
 
     @GetMapping("/{id}")

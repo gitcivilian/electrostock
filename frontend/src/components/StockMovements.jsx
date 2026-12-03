@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { listStockMovements } from '../api.js';
-import { CloseIcon, PlusIcon, SearchIcon, SwapIcon } from './Icons.jsx';
+import { exportMovementsCsv, listStockMovements, reconcileComponentStock } from '../api.js';
+import BatchStockModal from './BatchStockModal.jsx';
+import { CloseIcon, DownloadIcon, PlusIcon, SearchIcon, SwapIcon } from './Icons.jsx';
 import StockMovementModal from './StockMovementModal.jsx';
 
 const TYPE_FILTERS = [
@@ -24,32 +25,81 @@ function formatTimestamp(isoString) {
   });
 }
 
-export default function StockMovements({ components, onStockChanged, onSwitchToComponents }) {
+function toBoundaryIso(dateStr, endOfDay) {
+  if (!dateStr) return '';
+  const [year, month, day] = dateStr.split('-').map(Number);
+  if (!year || !month || !day) return '';
+  const date = endOfDay
+    ? new Date(year, month - 1, day, 23, 59, 59, 999)
+    : new Date(year, month - 1, day, 0, 0, 0, 0);
+  return date.toISOString();
+}
+
+export default function StockMovements({
+  components,
+  componentId = '',
+  onComponentIdChange,
+  onStockChanged,
+  onSwitchToComponents,
+}) {
   const [movements, setMovements] = useState([]);
+  const [reconciliation, setReconciliation] = useState(null);
   const [search, setSearch] = useState('');
-  const [componentFilter, setComponentFilter] = useState('');
+  const [localComponentFilter, setLocalComponentFilter] = useState(componentId);
   const [typeFilter, setTypeFilter] = useState('');
+  const [userFilter, setUserFilter] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [selectedMovement, setSelectedMovement] = useState(null);
+  const [exporting, setExporting] = useState(false);
 
   const activeComponents = components.filter(component => component.active);
+  const componentFilter = onComponentIdChange ? componentId : localComponentFilter;
+  const selectedComponentObj = components.find(component => component.id === componentFilter) || null;
+
+  function updateComponentFilter(nextValue) {
+    if (onComponentIdChange) {
+      onComponentIdChange(nextValue);
+    } else {
+      setLocalComponentFilter(nextValue);
+    }
+  }
 
   async function loadMovements(
     currentSearch = search,
     currentComponent = componentFilter,
-    currentType = typeFilter
+    currentType = typeFilter,
+    currentUser = userFilter,
+    currentFrom = fromDate,
+    currentTo = toDate
   ) {
+    if (currentFrom && currentTo && currentFrom > currentTo) {
+      setError('"From" date cannot be after "To" date.');
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError('');
     try {
-      const data = await listStockMovements({
-        search: currentSearch,
-        componentId: currentComponent,
-        movementType: currentType,
-      });
+      const [data, reconcileData] = await Promise.all([
+        listStockMovements({
+          search: currentSearch,
+          componentId: currentComponent,
+          movementType: currentType,
+          performedBy: currentUser,
+          from: toBoundaryIso(currentFrom, false),
+          to: toBoundaryIso(currentTo, true),
+        }),
+        currentComponent ? reconcileComponentStock(currentComponent) : Promise.resolve(null),
+      ]);
       setMovements(data);
+      setReconciliation(reconcileData);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -59,10 +109,21 @@ export default function StockMovements({ components, onStockChanged, onSwitchToC
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      loadMovements(search, componentFilter, typeFilter);
+      loadMovements(search, componentFilter, typeFilter, userFilter, fromDate, toDate);
     }, 180);
     return () => clearTimeout(timer);
-  }, [search, componentFilter, typeFilter]);
+  }, [search, componentFilter, typeFilter, userFilter, fromDate, toDate]);
+
+  useEffect(() => {
+    if (!selectedMovement) return undefined;
+    function onKeyDown(event) {
+      if (event.key === 'Escape') {
+        setSelectedMovement(null);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedMovement]);
 
   async function handleMovementRecorded(movement) {
     setNotice(
@@ -72,19 +133,86 @@ export default function StockMovements({ components, onStockChanged, onSwitchToC
     await onStockChanged();
   }
 
-  const hasFilters = Boolean(search.trim()) || Boolean(componentFilter) || Boolean(typeFilter);
+  async function handleBatchRecorded(results) {
+    setNotice(
+      `Committed atomic batch of ${results.length} ${results[0]?.movementType || ''} movement(s) in a single transaction.`
+    );
+    await loadMovements();
+    await onStockChanged();
+  }
+
+  function resetAllFilters() {
+    setSearch('');
+    updateComponentFilter('');
+    setTypeFilter('');
+    setUserFilter('');
+    setFromDate('');
+    setToDate('');
+  }
+
+  async function handleExportCsv() {
+    if (fromDate && toDate && fromDate > toDate) {
+      setError('"From" date cannot be after "To" date.');
+      return;
+    }
+    setExporting(true);
+    setError('');
+    try {
+      await exportMovementsCsv({
+        search,
+        componentId: componentFilter,
+        movementType: typeFilter,
+        performedBy: userFilter,
+        from: toBoundaryIso(fromDate, false),
+        to: toBoundaryIso(toDate, true),
+      });
+      setNotice('Exported filtered stock movements CSV report.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const hasFilters =
+    Boolean(search.trim()) ||
+    Boolean(componentFilter) ||
+    Boolean(typeFilter) ||
+    Boolean(userFilter.trim()) ||
+    Boolean(fromDate) ||
+    Boolean(toDate);
 
   return (
     <section className="panel" aria-labelledby="movements-heading">
       <div className="panel-header">
         <div>
-          <h2 id="movements-heading">Stock Movements &amp; Audit Ledger</h2>
-          <p>Record receipts, issues, returns, and authorized adjustments with full balance history.</p>
+          <div className="header-title-row">
+            <h2 id="movements-heading">Stock Movements &amp; Audit Ledger</h2>
+            <span className="immutable-badge">Immutable Ledger · Atomic</span>
+          </div>
+          <p>
+            Record receipts, issues, returns, and authorized adjustments; audit history by component, type, user, and date.
+          </p>
         </div>
-        <button type="button" onClick={() => setModalOpen(true)} disabled={activeComponents.length === 0}>
-          <PlusIcon />
-          <span>Record movement</span>
-        </button>
+        <div className="row-actions">
+          <button type="button" className="secondary" onClick={handleExportCsv} disabled={exporting}>
+            <DownloadIcon />
+            <span>{exporting ? 'Exporting…' : 'Export CSV'}</span>
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setBatchModalOpen(true)}
+            disabled={activeComponents.length === 0}
+          >
+            <SwapIcon />
+            <span>Batch movement</span>
+          </button>
+          <button type="button" onClick={() => setModalOpen(true)} disabled={activeComponents.length === 0}>
+            <PlusIcon />
+            <span>Record movement</span>
+          </button>
+        </div>
       </div>
 
       <div className="panel-body">
@@ -122,7 +250,7 @@ export default function StockMovements({ components, onStockChanged, onSwitchToC
 
           <label className="filter-select">
             <span>Component</span>
-            <select value={componentFilter} onChange={event => setComponentFilter(event.target.value)}>
+            <select value={componentFilter} onChange={event => updateComponentFilter(event.target.value)}>
               <option value="">All components</option>
               {components.map(component => (
                 <option key={component.id} value={component.id}>
@@ -145,6 +273,66 @@ export default function StockMovements({ components, onStockChanged, onSwitchToC
             ))}
           </div>
         </div>
+
+        <div className="audit-subfilters">
+          <label className="filter-inline">
+            <span>User</span>
+            <input
+              type="search"
+              value={userFilter}
+              onChange={event => setUserFilter(event.target.value)}
+              placeholder="Filter by user…"
+            />
+          </label>
+
+          <label className="filter-inline">
+            <span>From</span>
+            <input
+              type="date"
+              value={fromDate}
+              max={toDate || undefined}
+              onChange={event => setFromDate(event.target.value)}
+            />
+          </label>
+
+          <label className="filter-inline">
+            <span>To</span>
+            <input
+              type="date"
+              value={toDate}
+              min={fromDate || undefined}
+              onChange={event => setToDate(event.target.value)}
+            />
+          </label>
+
+          {hasFilters && (
+            <button type="button" className="secondary small" onClick={resetAllFilters}>
+              Reset filters
+            </button>
+          )}
+        </div>
+
+        {reconciliation && (
+          <div className={`reconcile-bar ${reconciliation.balanced ? 'is-balanced' : 'is-mismatch'}`}>
+            <div>
+              <strong>{reconciliation.partNumber}</strong> · Ledger Audit Check
+            </div>
+            <div className="reconcile-metrics">
+              <span>
+                Current Stock: <strong>{reconciliation.currentStock} {reconciliation.unit}</strong>
+              </span>
+              <span>
+                Ledger Sum: <strong>{reconciliation.ledgerCalculatedStock} {reconciliation.unit}</strong>
+              </span>
+              <span>
+                Entries: <strong>{reconciliation.movementCount}</strong>
+              </span>
+              <span className={`badge ${reconciliation.balanced ? 'badge-active' : 'badge-inactive'}`}>
+                {reconciliation.balanced ? 'Ledger Balanced' : 'Mismatch Detected'}
+              </span>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div role="alert" className="alert error">
@@ -173,19 +361,11 @@ export default function StockMovements({ components, onStockChanged, onSwitchToC
             <h3>{hasFilters ? 'No matching movements' : 'No stock movements recorded yet'}</h3>
             <p>
               {hasFilters
-                ? 'Try clearing your search, component filter, or movement type.'
+                ? 'Try clearing your search, user, date range, component, or movement type filter.'
                 : 'Every receipt, issue, return, and authorized adjustment appears here as an immutable audit record.'}
             </p>
             {hasFilters ? (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => {
-                  setSearch('');
-                  setComponentFilter('');
-                  setTypeFilter('');
-                }}
-              >
+              <button type="button" className="secondary" onClick={resetAllFilters}>
                 Reset filters
               </button>
             ) : (
@@ -209,6 +389,7 @@ export default function StockMovements({ components, onStockChanged, onSwitchToC
                   <th>Balance</th>
                   <th>Reference &amp; Reason</th>
                   <th>Recorded By</th>
+                  <th className="actions-col">Audit</th>
                 </tr>
               </thead>
               <tbody>
@@ -247,6 +428,15 @@ export default function StockMovements({ components, onStockChanged, onSwitchToC
                           <span className="role-pill">{movement.performedByRole}</span>
                         )}
                       </td>
+                      <td className="actions-col">
+                        <button
+                          type="button"
+                          className="secondary small"
+                          onClick={() => setSelectedMovement(movement)}
+                        >
+                          Details
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
@@ -258,10 +448,106 @@ export default function StockMovements({ components, onStockChanged, onSwitchToC
 
       <StockMovementModal
         open={modalOpen}
+        initialComponent={selectedComponentObj?.active ? selectedComponentObj : null}
         components={components}
         onClose={() => setModalOpen(false)}
         onRecorded={handleMovementRecorded}
       />
+
+      <BatchStockModal
+        open={batchModalOpen}
+        components={components}
+        onClose={() => setBatchModalOpen(false)}
+        onRecorded={handleBatchRecorded}
+      />
+
+      {selectedMovement && (
+        <div
+          className="modal-backdrop"
+          onClick={event => {
+            if (event.target === event.currentTarget) {
+              setSelectedMovement(null);
+            }
+          }}
+        >
+          <div className="modal-card modal-compact" role="dialog" aria-modal="true" aria-labelledby="audit-detail-title">
+            <div className="modal-header">
+              <div>
+                <h3 id="audit-detail-title">Audit Ledger Entry</h3>
+                <p className="modal-subtitle">Immutable stock movement record</p>
+              </div>
+              <button
+                type="button"
+                className="ghost icon-btn"
+                onClick={() => setSelectedMovement(null)}
+                aria-label="Close audit detail"
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <div className="modal-body">
+              <dl className="audit-detail-grid">
+                <div>
+                  <dt>Movement ID</dt>
+                  <dd><span className="code-pill">{selectedMovement.id}</span></dd>
+                </div>
+                <div>
+                  <dt>Occurred At</dt>
+                  <dd>{formatTimestamp(selectedMovement.occurredAt)}</dd>
+                </div>
+                <div>
+                  <dt>Movement Type</dt>
+                  <dd>
+                    <span className={`movement-badge movement-${selectedMovement.movementType.toLowerCase()}`}>
+                      {selectedMovement.movementType}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Component</dt>
+                  <dd>{selectedMovement.partNumber} — {selectedMovement.componentName}</dd>
+                </div>
+                <div>
+                  <dt>Balance Transition</dt>
+                  <dd>
+                    {selectedMovement.balanceBefore} → <strong>{selectedMovement.balanceAfter}</strong> {selectedMovement.unit || 'pcs'}{' '}
+                    ({selectedMovement.quantityDelta > 0 ? `+${selectedMovement.quantityDelta}` : selectedMovement.quantityDelta})
+                  </dd>
+                </div>
+                <div>
+                  <dt>Recorded By</dt>
+                  <dd>
+                    {selectedMovement.performedBy || 'system'}{' '}
+                    {selectedMovement.performedByRole && (
+                      <span className="role-pill">{selectedMovement.performedByRole}</span>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Reference Type / #</dt>
+                  <dd>
+                    {selectedMovement.referenceType || '—'}
+                    {selectedMovement.referenceNumber ? ` · ${selectedMovement.referenceNumber}` : ''}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Idempotency Key</dt>
+                  <dd>{selectedMovement.idempotencyKey || '—'}</dd>
+                </div>
+                <div className="full-span">
+                  <dt>Reason / Notes</dt>
+                  <dd>{selectedMovement.reason || '—'}</dd>
+                </div>
+              </dl>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="secondary" onClick={() => setSelectedMovement(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

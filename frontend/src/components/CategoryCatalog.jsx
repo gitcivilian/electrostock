@@ -89,6 +89,7 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
     setFormOpen(false);
     setEditingId(null);
     setForm(EMPTY_FORM);
+    setError('');
   }
 
   async function handleSubmit(event) {

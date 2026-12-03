@@ -6,11 +6,14 @@ import com.electrostock.catalog.exception.ResourceNotFoundException;
 import com.electrostock.catalog.model.Component;
 import com.electrostock.catalog.repository.ComponentRepository;
 import com.electrostock.catalog.service.CatalogQueryHelper;
+import com.electrostock.stock.dto.BatchStockItemRequest;
+import com.electrostock.stock.dto.BatchStockMovementRequest;
 import com.electrostock.stock.dto.StockAdjustmentRequest;
 import com.electrostock.stock.dto.StockIssueRequest;
 import com.electrostock.stock.dto.StockMovementCommand;
 import com.electrostock.stock.dto.StockMovementResponse;
 import com.electrostock.stock.dto.StockReceiptRequest;
+import com.electrostock.stock.dto.StockReconciliationResponse;
 import com.electrostock.stock.dto.StockReturnRequest;
 import com.electrostock.stock.model.StockActor;
 import com.electrostock.stock.model.StockMovement;
@@ -19,8 +22,13 @@ import com.electrostock.stock.model.StockRole;
 import com.electrostock.stock.repository.StockMovementRepository;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
@@ -30,6 +38,8 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class StockService {
@@ -38,6 +48,7 @@ public class StockService {
     private final StockMovementRepository stockMovementRepository;
     private final MongoTemplate mongoTemplate;
     private final StockAuthorizationService authorizationService;
+    private final TransactionTemplate transactionTemplate;
 
     public StockService(
         ComponentRepository componentRepository,
@@ -45,10 +56,42 @@ public class StockService {
         MongoTemplate mongoTemplate,
         StockAuthorizationService authorizationService
     ) {
+        this(componentRepository, stockMovementRepository, mongoTemplate, authorizationService, (TransactionTemplate) null);
+    }
+
+    @Autowired
+    public StockService(
+        ComponentRepository componentRepository,
+        StockMovementRepository stockMovementRepository,
+        MongoTemplate mongoTemplate,
+        StockAuthorizationService authorizationService,
+        ObjectProvider<PlatformTransactionManager> transactionManagerProvider
+    ) {
+        this(
+            componentRepository,
+            stockMovementRepository,
+            mongoTemplate,
+            authorizationService,
+            toTemplate(transactionManagerProvider != null ? transactionManagerProvider.getIfAvailable() : null)
+        );
+    }
+
+    public StockService(
+        ComponentRepository componentRepository,
+        StockMovementRepository stockMovementRepository,
+        MongoTemplate mongoTemplate,
+        StockAuthorizationService authorizationService,
+        TransactionTemplate transactionTemplate
+    ) {
         this.componentRepository = componentRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.mongoTemplate = mongoTemplate;
         this.authorizationService = authorizationService;
+        this.transactionTemplate = transactionTemplate;
+    }
+
+    private static TransactionTemplate toTemplate(PlatformTransactionManager transactionManager) {
+        return transactionManager != null ? new TransactionTemplate(transactionManager) : null;
     }
 
     public StockMovementResponse recordReceipt(StockReceiptRequest request, StockActor actor) {
@@ -145,12 +188,119 @@ public class StockService {
         ));
     }
 
+    /**
+     * Executes a multi-component stock movement (RECEIPT, ISSUE, or RETURN) inside a
+     * single atomic transaction so either every line updates or none do.
+     */
+    public List<StockMovementResponse> executeBatch(BatchStockMovementRequest request, StockActor actor) {
+        if (request == null || request.movementType() == null) {
+            throw new BusinessRuleException(HttpStatus.BAD_REQUEST, "Batch movement type is required.");
+        }
+        if (request.movementType() == StockMovementType.ADJUSTMENT) {
+            throw new BusinessRuleException(
+                HttpStatus.BAD_REQUEST,
+                "Batch movements support RECEIPT, ISSUE, and RETURN only."
+            );
+        }
+
+        StockRole effectiveRole = authorizationService.authorize(
+            request.movementType(),
+            actor != null ? actor.role() : null
+        );
+        String reason = CatalogQueryHelper.trimToNull(request.reason());
+        if (request.movementType() == StockMovementType.RETURN && reason == null) {
+            throw new BusinessRuleException(HttpStatus.BAD_REQUEST, "A reason is required for RETURN movements.");
+        }
+
+        Set<String> seenComponents = new HashSet<>();
+        for (BatchStockItemRequest item : request.items()) {
+            String cid = CatalogQueryHelper.trimToNull(item.componentId());
+            if (cid == null || !seenComponents.add(cid)) {
+                throw new BusinessRuleException(
+                    HttpStatus.BAD_REQUEST,
+                    "Each batch line must reference a unique component ID."
+                );
+            }
+        }
+
+        String actorId = actor != null ? actor.userId() : null;
+        String referenceNumber = CatalogQueryHelper.trimToNull(request.referenceNumber());
+
+        return executeAtomically(() -> {
+            List<StockMovementResponse> recorded = new ArrayList<>(request.items().size());
+            try {
+                for (BatchStockItemRequest item : request.items()) {
+                    int signedDelta = request.movementType() == StockMovementType.ISSUE
+                        ? -item.quantity()
+                        : item.quantity();
+                    recorded.add(applySingleMovement(new StockMovementCommand(
+                        item.componentId(),
+                        request.movementType(),
+                        signedDelta,
+                        request.movementType().name(),
+                        referenceNumber,
+                        null,
+                        reason,
+                        actorId,
+                        effectiveRole
+                    ), effectiveRole));
+                }
+                return List.copyOf(recorded);
+            } catch (RuntimeException ex) {
+                if (transactionTemplate == null) {
+                    compensateBatch(recorded);
+                }
+                throw ex;
+            }
+        });
+    }
+
     public StockMovementResponse executeMovement(StockMovementCommand command) {
         if (command == null || command.movementType() == null) {
             throw new BusinessRuleException(HttpStatus.BAD_REQUEST, "Stock movement command and type are required.");
         }
 
         StockRole effectiveRole = authorizationService.authorize(command.movementType(), command.performedByRole());
+        return executeAtomically(() -> applySingleMovement(command, effectiveRole));
+    }
+
+    public StockReconciliationResponse reconcileComponent(String componentId) {
+        String normalizedId = CatalogQueryHelper.trimToNull(componentId);
+        if (normalizedId == null) {
+            throw new BusinessRuleException(HttpStatus.BAD_REQUEST, "Component ID is required.");
+        }
+        Component component = componentRepository.findById(normalizedId)
+            .orElseThrow(() -> new ResourceNotFoundException("Component not found: " + normalizedId));
+
+        List<StockMovement> movements = stockMovementRepository.findByComponentIdOrderByOccurredAtAsc(normalizedId);
+        int runningStock = 0;
+        boolean chainConsistent = true;
+        Instant lastOccurredAt = null;
+
+        for (StockMovement movement : movements) {
+            if (movement.getBalanceBefore() != runningStock
+                || movement.getBalanceAfter() != runningStock + movement.getQuantityDelta()) {
+                chainConsistent = false;
+            }
+            runningStock += movement.getQuantityDelta();
+            lastOccurredAt = movement.getOccurredAt();
+        }
+
+        boolean balanced = chainConsistent && component.getCurrentStock() == runningStock;
+        return new StockReconciliationResponse(
+            component.getId(),
+            component.getPartNumber(),
+            component.getName(),
+            component.getUnit() != null ? component.getUnit() : "pcs",
+            component.getCurrentStock(),
+            runningStock,
+            movements.size(),
+            balanced,
+            lastOccurredAt
+        );
+    }
+
+    private StockMovementResponse applySingleMovement(StockMovementCommand command, StockRole effectiveRole) {
         String componentId = CatalogQueryHelper.trimToNull(command.componentId());
         if (componentId == null) {
             throw new BusinessRuleException(HttpStatus.BAD_REQUEST, "Component ID is required.");
@@ -227,11 +377,13 @@ public class StockService {
             StockMovement saved = stockMovementRepository.save(movement);
             return toResponse(saved);
         } catch (RuntimeException ex) {
-            mongoTemplate.updateFirst(
-                Query.query(Criteria.where("_id").is(componentId)),
-                new Update().inc("currentStock", -delta),
-                Component.class
-            );
+            if (transactionTemplate == null) {
+                mongoTemplate.updateFirst(
+                    Query.query(Criteria.where("_id").is(componentId)),
+                    new Update().inc("currentStock", -delta),
+                    Component.class
+                );
+            }
             if (ex instanceof DuplicateKeyException) {
                 throw new DuplicateResourceException(
                     "Duplicate stock movement rejected for reference key '" + idempotencyKey + "'."
@@ -241,9 +393,41 @@ public class StockService {
         }
     }
 
+    private <T> T executeAtomically(Supplier<T> action) {
+        if (transactionTemplate == null) {
+            return action.get();
+        }
+        return transactionTemplate.execute(status -> action.get());
+    }
+
+    private void compensateBatch(List<StockMovementResponse> appliedMovements) {
+        for (int i = appliedMovements.size() - 1; i >= 0; i--) {
+            StockMovementResponse entry = appliedMovements.get(i);
+            mongoTemplate.updateFirst(
+                Query.query(Criteria.where("_id").is(entry.componentId())),
+                new Update().inc("currentStock", -entry.quantityDelta()),
+                Component.class
+            );
+            if (entry.id() != null) {
+                stockMovementRepository.deleteById(entry.id());
+            }
+        }
+    }
+
     public List<StockMovementResponse> listMovements(
         String componentId,
         String movementTypeParam,
+        String search,
+        Instant from,
+        Instant to
+    ) {
+        return listMovements(componentId, movementTypeParam, null, search, from, to);
+    }
+
+    public List<StockMovementResponse> listMovements(
+        String componentId,
+        String movementTypeParam,
+        String performedBy,
         String search,
         Instant from,
         Instant to
@@ -258,6 +442,11 @@ public class StockService {
 
         if (movementType != null) {
             criteriaList.add(Criteria.where("movementType").is(movementType));
+        }
+
+        String normalizedUser = CatalogQueryHelper.trimToNull(performedBy);
+        if (normalizedUser != null) {
+            criteriaList.add(Criteria.where("performedBy").regex(Pattern.quote(normalizedUser), "i"));
         }
 
         if (from != null && to != null) {
@@ -317,11 +506,12 @@ public class StockService {
                 "Component '" + latest.getPartNumber() + "' is inactive. Reactivate it before recording stock movements."
             );
         }
+        String unit = latest.getUnit() != null ? latest.getUnit() : "pcs";
         return new BusinessRuleException(
             HttpStatus.CONFLICT,
             "Insufficient stock for '" + latest.getPartNumber() + "': available "
-                + latest.getCurrentStock() + " " + latest.getUnit()
-                + ", requested reduction " + Math.abs(delta) + " " + latest.getUnit() + "."
+                + latest.getCurrentStock() + " " + unit
+                + ", requested reduction " + Math.abs(delta) + " " + unit + "."
         );
     }
 

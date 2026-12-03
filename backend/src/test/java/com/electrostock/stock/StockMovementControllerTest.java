@@ -5,6 +5,7 @@ import com.electrostock.catalog.exception.CatalogExceptionHandler;
 import com.electrostock.catalog.exception.ForbiddenOperationException;
 import com.electrostock.stock.controller.StockMovementController;
 import com.electrostock.stock.dto.StockMovementResponse;
+import com.electrostock.stock.dto.StockReconciliationResponse;
 import com.electrostock.stock.model.StockActor;
 import com.electrostock.stock.model.StockMovementType;
 import com.electrostock.stock.model.StockRole;
@@ -117,7 +118,7 @@ class StockMovementControllerTest {
     void returnsConflictOnInsufficientStockAndListsMovements() throws Exception {
         when(stockService.recordIssue(any(), any()))
             .thenThrow(new BusinessRuleException(HttpStatus.CONFLICT, "Insufficient stock for 'RES-10K'."));
-        when(stockService.listMovements("cmp-1", "ISSUE", null, null, null))
+        when(stockService.listMovements("cmp-1", "ISSUE", null, null, null, null))
             .thenReturn(List.of(movement("mov-2", StockMovementType.ISSUE, -10, 50, 40, "STOREKEEPER")));
 
         mvc.perform(post("/api/stock/issues")
@@ -130,6 +131,32 @@ class StockMovementControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].id").value("mov-2"))
             .andExpect(jsonPath("$[0].movementType").value("ISSUE"));
+    }
+
+    @Test
+    void recordsAtomicBatchAndReconcilesComponentLedger() throws Exception {
+        StockMovementResponse batchLine1 = movement("mov-b1", StockMovementType.ISSUE, -5, 20, 15, "STOREKEEPER");
+        when(stockService.executeBatch(any(), any())).thenReturn(List.of(batchLine1));
+        when(stockService.reconcileComponent("cmp-1")).thenReturn(
+            new StockReconciliationResponse("cmp-1", "RES-10K-0603", "10k Resistor", "pcs", 15, 15, 2, true, Instant.now())
+        );
+
+        mvc.perform(post("/api/stock/batch")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"movementType\":\"ISSUE\",\"referenceNumber\":\"WO-9\",\"items\":[{\"componentId\":\"cmp-1\",\"quantity\":5}]}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$[0].id").value("mov-b1"))
+            .andExpect(jsonPath("$[0].balanceAfter").value(15));
+
+        mvc.perform(get("/api/stock/components/cmp-1/reconcile"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.balanced").value(true))
+            .andExpect(jsonPath("$.currentStock").value(15))
+            .andExpect(jsonPath("$.ledgerCalculatedStock").value(15));
+
+        mvc.perform(get("/api/stock/movements").param("from", "invalid-timestamp"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("Invalid value for parameter 'from'."));
     }
 
     private static StockMovementResponse movement(

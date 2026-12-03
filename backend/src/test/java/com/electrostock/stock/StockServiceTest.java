@@ -5,10 +5,13 @@ import com.electrostock.catalog.exception.DuplicateResourceException;
 import com.electrostock.catalog.exception.ForbiddenOperationException;
 import com.electrostock.catalog.model.Component;
 import com.electrostock.catalog.repository.ComponentRepository;
+import com.electrostock.stock.dto.BatchStockItemRequest;
+import com.electrostock.stock.dto.BatchStockMovementRequest;
 import com.electrostock.stock.dto.StockAdjustmentRequest;
 import com.electrostock.stock.dto.StockIssueRequest;
 import com.electrostock.stock.dto.StockMovementResponse;
 import com.electrostock.stock.dto.StockReceiptRequest;
+import com.electrostock.stock.dto.StockReconciliationResponse;
 import com.electrostock.stock.dto.StockReturnRequest;
 import com.electrostock.stock.model.StockActor;
 import com.electrostock.stock.model.StockMovement;
@@ -17,6 +20,8 @@ import com.electrostock.stock.model.StockRole;
 import com.electrostock.stock.repository.StockMovementRepository;
 import com.electrostock.stock.service.StockAuthorizationService;
 import com.electrostock.stock.service.StockService;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +34,9 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -231,6 +239,105 @@ class StockServiceTest {
         ArgumentCaptor<Update> rollbackCaptor = ArgumentCaptor.forClass(Update.class);
         verify(mongoTemplate).updateFirst(any(Query.class), rollbackCaptor.capture(), eq(Component.class));
         assertThat(rollbackCaptor.getValue().getUpdateObject().toJson()).contains("-10");
+    }
+
+    @Test
+    void transactionalServiceCommitsAndRollsBackViaPlatformTransactionManager() {
+        PlatformTransactionManager txManager = org.mockito.Mockito.mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        StockService transactionalService = new StockService(
+            componentRepository,
+            stockMovementRepository,
+            mongoTemplate,
+            new StockAuthorizationService(),
+            new TransactionTemplate(txManager)
+        );
+
+        Component active1 = component("cmp-1", "RES-10K", "10k Resistor", "pcs", true, 20);
+        Component active2 = component("cmp-2", "CAP-100N", "100nF Cap", "pcs", true, 2);
+        Component updated1 = component("cmp-1", "RES-10K", "10k Resistor", "pcs", true, 15);
+
+        when(componentRepository.findById("cmp-1")).thenReturn(Optional.of(active1));
+        when(componentRepository.findById("cmp-2")).thenReturn(Optional.of(active2));
+        when(mongoTemplate.findAndModify(
+            any(Query.class), any(Update.class), any(FindAndModifyOptions.class), eq(Component.class)
+        )).thenReturn(updated1, (Component) null);
+        when(stockMovementRepository.save(any(StockMovement.class))).thenAnswer(invocation -> {
+            StockMovement m = invocation.getArgument(0);
+            m.setId("mov-tx-1");
+            return m;
+        });
+
+        BatchStockMovementRequest batch = new BatchStockMovementRequest(
+            StockMovementType.ISSUE,
+            "WO-2026-1",
+            "Lab build",
+            List.of(
+                new BatchStockItemRequest("cmp-1", 5),
+                new BatchStockItemRequest("cmp-2", 10)
+            )
+        );
+
+        assertThatThrownBy(() -> transactionalService.executeBatch(
+            batch, new StockActor("store1", StockRole.STOREKEEPER)
+        ))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("Insufficient stock");
+
+        verify(txManager).rollback(any());
+        verify(txManager, never()).commit(any());
+    }
+
+    @Test
+    void batchRejectsDuplicateComponents() {
+        BatchStockMovementRequest duplicateBatch = new BatchStockMovementRequest(
+            StockMovementType.ISSUE,
+            "WO-2",
+            null,
+            List.of(
+                new BatchStockItemRequest("cmp-1", 2),
+                new BatchStockItemRequest("cmp-1", 3)
+            )
+        );
+
+        assertThatThrownBy(() -> stockService.executeBatch(
+            duplicateBatch, new StockActor("store1", StockRole.STOREKEEPER)
+        ))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("unique component ID");
+    }
+
+    @Test
+    void reconcileComponentVerifiesBalancedAndMismatchedLedgers() {
+        Component comp = component("cmp-1", "RES-10K", "10k Resistor", "pcs", true, 15);
+        when(componentRepository.findById("cmp-1")).thenReturn(Optional.of(comp));
+
+        StockMovement m1 = new StockMovement();
+        m1.setQuantityDelta(20);
+        m1.setBalanceBefore(0);
+        m1.setBalanceAfter(20);
+        m1.setOccurredAt(Instant.parse("2026-12-01T10:00:00Z"));
+
+        StockMovement m2 = new StockMovement();
+        m2.setQuantityDelta(-5);
+        m2.setBalanceBefore(20);
+        m2.setBalanceAfter(15);
+        m2.setOccurredAt(Instant.parse("2026-12-01T11:00:00Z"));
+
+        when(stockMovementRepository.findByComponentIdOrderByOccurredAtAsc("cmp-1"))
+            .thenReturn(List.of(m1, m2));
+
+        StockReconciliationResponse balanced = stockService.reconcileComponent("cmp-1");
+        assertThat(balanced.balanced()).isTrue();
+        assertThat(balanced.currentStock()).isEqualTo(15);
+        assertThat(balanced.ledgerCalculatedStock()).isEqualTo(15);
+        assertThat(balanced.movementCount()).isEqualTo(2);
+
+        comp.setCurrentStock(99);
+        StockReconciliationResponse mismatched = stockService.reconcileComponent("cmp-1");
+        assertThat(mismatched.balanced()).isFalse();
+        assertThat(mismatched.currentStock()).isEqualTo(99);
+        assertThat(mismatched.ledgerCalculatedStock()).isEqualTo(15);
     }
 
     private static Component component(

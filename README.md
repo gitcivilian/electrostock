@@ -39,9 +39,9 @@ Each member owns the Spring Boot APIs, React screens, tests, and documentation f
 - [x] Implement component/category records and create, edit, search, filter, and deactivate workflows.
 - [x] Add component specifications, units, storage locations, and reorder thresholds.
 - [x] Implement stock receipts, issues, returns, and authorized adjustments.
-- [ ] Update stock balances and the transaction ledger atomically; prevent insufficient-stock issues.
+- [x] Update stock balances and the transaction ledger atomically; prevent insufficient-stock issues.
 - [x] Build stock movement forms and auditable history screens.
-- [ ] Implement low-stock indicators, inventory dashboard data, and filtered CSV reports.
+- [x] Implement low-stock indicators, inventory dashboard data, and filtered CSV reports.
 - [ ] Test validation, stock rollback, and concurrent stock updates.
 - [ ] Document the inventory schema and stock-accounting rules.
 
