@@ -350,6 +350,7 @@ public class StockService {
         Update atomicUpdate = new Update()
             .inc("currentStock", delta)
             .inc("ledgerSequence", 1L)
+            .inc("version", 1L)
             .set("updatedAt", now);
 
         Component updated = mongoTemplate.findAndModify(
@@ -389,20 +390,10 @@ public class StockService {
         try {
             StockMovement saved = stockMovementRepository.save(movement);
             return toResponse(saved);
-        } catch (RuntimeException ex) {
-            if (transactionTemplate == null) {
-                mongoTemplate.updateFirst(
-                    Query.query(Criteria.where("_id").is(componentId)),
-                    new Update().inc("currentStock", -delta),
-                    Component.class
-                );
-            }
-            if (ex instanceof DuplicateKeyException) {
-                throw new DuplicateResourceException(
-                    "Duplicate stock movement rejected for reference key '" + idempotencyKey + "'."
-                );
-            }
-            throw ex;
+        } catch (DuplicateKeyException ex) {
+            throw new DuplicateResourceException(
+                "Duplicate stock movement rejected for reference key '" + idempotencyKey + "'."
+            );
         }
     }
 
@@ -506,6 +497,11 @@ public class StockService {
         Criteria criteria = Criteria.where("_id").is(componentId).and("active").is(true);
         if (delta < 0) {
             criteria = criteria.and("currentStock").gte(Math.abs(delta));
+        } else {
+            criteria = criteria.andOperator(new Criteria().orOperator(
+                Criteria.where("currentStock").exists(false),
+                Criteria.where("currentStock").lte(Integer.MAX_VALUE - delta)
+            ));
         }
         return Query.query(criteria);
     }
@@ -519,6 +515,9 @@ public class StockService {
                 "Component '" + latest.getPartNumber() + "' is inactive. Reactivate it before recording stock movements."
             );
         }
+        if (delta > 0) {
+            return new BusinessRuleException(HttpStatus.CONFLICT, "Movement would exceed the supported stock balance.");
+        }
         String unit = latest.getUnit() != null ? latest.getUnit() : "pcs";
         return new BusinessRuleException(
             HttpStatus.CONFLICT,
@@ -529,6 +528,9 @@ public class StockService {
     }
 
     private static void validateQuantityDelta(StockMovementType movementType, int delta) {
+        if (delta == Integer.MIN_VALUE) {
+            throw new BusinessRuleException(HttpStatus.BAD_REQUEST, "Stock quantity change is out of range.");
+        }
         switch (movementType) {
             case RECEIPT, RETURN -> {
                 if (delta <= 0) {

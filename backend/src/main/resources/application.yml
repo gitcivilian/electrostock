@@ -5,7 +5,7 @@ spring:
     import: "optional:file:../.env[.properties]"
   data:
     mongodb:
-      uri: "${MONGODB_URI:mongodb://127.0.0.1:27017/electrostock?serverSelectionTimeoutMS=3000}"
+      uri: "${MONGODB_URI:mongodb://electrostock_app:${MONGO_APP_PASSWORD}@127.0.0.1:27017/electrostock?authSource=electrostock&replicaSet=rs0&directConnection=true&serverSelectionTimeoutMS=3000}"
       auto-index-creation: true
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}

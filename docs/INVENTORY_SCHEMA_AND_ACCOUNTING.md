@@ -175,15 +175,15 @@ Every component starts with `currentStock = 0` and `ledgerSequence = 0`. All bal
 
 ### 4.2 Role Authorization Matrix (`StockAuthorizationService`)
 
-Actor identity is resolved from `HttpServletRequest.getUserPrincipal()` (supporting Member 1's Spring Security integration) and falls back during interim development to headers `X-Actor-Id` and `X-Actor-Role` (recognized roles: `ADMIN`, `ADMINISTRATOR`, `STOREKEEPER`, `PROCUREMENT_OFFICER`, `REQUESTER`, with optional `ROLE_` prefix). Unrecognized roles fail immediately with `403 Forbidden` (`ForbiddenOperationException`).
+Actor identity is resolved from `HttpServletRequest.getUserPrincipal()` (with verified roles `ADMIN`, `ADMINISTRATOR`, `STOREKEEPER`, `PROCUREMENT_OFFICER`, `REQUESTER`, with optional `ROLE_` prefix) or, for loopback (`127.0.0.1`) local development, an `Authorization: Bearer <STOCK_LOCAL_OPERATOR_TOKEN>` credential (64-character hex value configured in `.env`), which authenticates as `local-stock-operator` (`STOREKEEPER`). Missing or invalid credentials return `401 Unauthorized`; an authenticated principal without a recognized or allowed role fails with `403 Forbidden` (`ForbiddenOperationException`).
 
 | Role | `RECEIPT` | `ISSUE` | `RETURN` | `ADJUSTMENT` |
 | --- | --- | --- | --- | --- |
 | `ADMIN` | Allowed | Allowed | Allowed | Allowed |
-| `STOREKEEPER` | Allowed | Allowed | Allowed | Allowed |
+| `STOREKEEPER` (and local operator token) | Allowed | Allowed | Allowed | Allowed |
 | `PROCUREMENT_OFFICER` | Allowed | Denied (`403`) | Denied (`403`) | Denied (`403`) |
 | `REQUESTER` | Denied (`403`) | Denied (`403`) | Denied (`403`) | Denied (`403`) |
-| *No role header / unauthenticated dev call* | Defaults to `STOREKEEPER` | Defaults to `STOREKEEPER` | Defaults to `STOREKEEPER` | **Denied (`403`)** |
+| *Unauthenticated / missing token* | Rejected (`401`) | Rejected (`401`) | Rejected (`401`) | Rejected (`401`) |
 
 ### 4.3 Non-Negative Stock & Low-Stock Threshold Rules
 

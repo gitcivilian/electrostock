@@ -6,7 +6,7 @@ This is a Java 21 / Spring Boot 3.5.7 application with Spring Web, Actuator, Val
 
 ## Run
 
-Set `MONGODB_URI` (either as an environment variable or in a root `.env` file copied from `../.env.example`), then run Spring Boot from `backend/`:
+Start the authenticated local MongoDB service using the [root setup instructions](../README.md#run-on-windows), or set `MONGODB_URI` for an existing instance. Run Spring Boot from `backend/`:
 
 ```powershell
 .\mvnw.cmd spring-boot:run
@@ -29,6 +29,7 @@ java -jar target/electrostock-0.0.1-SNAPSHOT.jar
 
 ## MongoDB configuration
 
-- Default fallback URI: `mongodb://127.0.0.1:27017/electrostock?serverSelectionTimeoutMS=3000`.
-- Once your MongoDB database (local or MongoDB Atlas) is created, set `MONGODB_URI` in `../.env` or in your environment/secret store. No code changes are required.
+- By default Spring Boot uses `electrostock_app` and `MONGO_APP_PASSWORD` from `../.env` to connect at `127.0.0.1:27017`. The user has read/write access to `electrostock` only.
+- Set `MONGODB_URI` in `../.env` or in your environment/secret store to use another MongoDB instance or MongoDB Atlas.
+- Editing `.env` does not change credentials in an initialized Docker volume. Rotate credentials in MongoDB before updating the environment.
 - Never commit `.env` or real database credentials to Git.

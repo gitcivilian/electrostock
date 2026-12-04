@@ -15,12 +15,12 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
   const [referenceNumber, setReferenceNumber] = useState('');
   const [reason, setReason] = useState('');
   const [items, setItems] = useState([{ componentId: '', quantity: '1' }]);
-  const [actorId, setActorId] = useState('ganamoorthy');
-  const [actorRole, setActorRole] = useState('STOREKEEPER');
+  const [operatorToken, setOperatorToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    setOperatorToken('');
     if (!open) return;
     setMovementType('ISSUE');
     setReferenceNumber('');
@@ -117,7 +117,7 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
           reason: reason.trim(),
           items: normalizedItems,
         },
-        { userId: actorId, role: actorRole }
+        operatorToken.trim()
       );
       await onRecorded(results);
       onClose();
@@ -283,24 +283,22 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
               </div>
             )}
 
-            <div className="form-grid">
-              <label>
-                <span>Acting user</span>
-                <input
-                  type="text"
-                  maxLength={60}
-                  value={actorId}
-                  onChange={event => setActorId(event.target.value)}
-                />
-              </label>
-              <label>
-                <span>Acting role</span>
-                <select value={actorRole} onChange={event => setActorRole(event.target.value)}>
-                  <option value="STOREKEEPER">STOREKEEPER</option>
-                  <option value="ADMIN">ADMIN</option>
-                  <option value="PROCUREMENT_OFFICER">PROCUREMENT_OFFICER</option>
-                </select>
-              </label>
+            <div className="spec-section">
+              <div className="spec-header">
+                <span>Local operator credentials</span>
+              </div>
+              <div className="form-grid">
+                <label>
+                  <span>Local stock operator token</span>
+                  <input
+                    type="password"
+                    maxLength={64}
+                    autoComplete="off"
+                    value={operatorToken}
+                    onChange={event => setOperatorToken(event.target.value)}
+                  />
+                </label>
+              </div>
             </div>
           </div>
 

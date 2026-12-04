@@ -134,7 +134,7 @@ export default function App() {
                 <span className="health-dot" aria-hidden="true" />
                 {healthStatus === 'checking' && 'Checking MongoDB…'}
                 {healthStatus === 'connected' && 'MongoDB Connected'}
-                {healthStatus === 'unavailable' && 'Backend / DB Offline'}
+                {healthStatus === 'unavailable' && 'Check Spring Boot and MongoDB'}
               </p>
               <button
                 type="button"
@@ -254,7 +254,7 @@ export default function App() {
 
       <footer className="app-footer">
         <span>ElectroStock · Member 2 Inventory, Stock &amp; Reporting Workspace</span>
-        <span>Spring Boot · MongoDB Atlas · Immutable stock movement ledger</span>
+        <span>Spring Boot · MongoDB · Immutable stock movement ledger</span>
       </footer>
     </div>
   );

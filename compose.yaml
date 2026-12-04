@@ -1,0 +1,52 @@
+services:
+  mongo:
+    image: mongo:8.0
+    entrypoint:
+      - bash
+      - -euc
+      - |
+        set -o pipefail
+        if [ ! -s /data/db/.replica-key ]; then
+          umask 077
+          head -c 756 /dev/urandom | base64 > /data/db/.replica-key.tmp
+          mv /data/db/.replica-key.tmp /data/db/.replica-key
+        fi
+        chmod 0400 /data/db/.replica-key
+        chown mongodb:mongodb /data/db/.replica-key
+        exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /data/db/.replica-key --bind_ip_all
+    ports:
+      - "127.0.0.1:27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: electrostock_admin
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Generate your .env first}
+      MONGO_INITDB_DATABASE: electrostock
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Generate your .env first}
+    volumes:
+      - mongo-data:/data/db
+      - ./infra/mongo/init.js:/docker-entrypoint-initdb.d/01-electrostock.js:ro
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --nodb
+        - --eval
+        - >-
+          const host = "127.0.0.1:27017";
+          const direct = "@" + host + "/?directConnection=true&serverSelectionTimeoutMS=2000&authSource=";
+          const admin = new Mongo("mongodb://" + process.env.MONGO_INITDB_ROOT_USERNAME + ":" + encodeURIComponent(process.env.MONGO_INITDB_ROOT_PASSWORD) + direct + "admin").getDB("admin");
+          try { admin.adminCommand({replSetGetStatus: 1}); }
+          catch (error) {
+            if (error.code === 94) admin.adminCommand({replSetInitiate: {_id: "rs0", members: [{_id: 0, host: "localhost:27017"}]}});
+            quit(1);
+          }
+          if (!admin.adminCommand({hello: 1}).isWritablePrimary) quit(1);
+          const app = new Mongo("mongodb://electrostock_app:" + encodeURIComponent(process.env.MONGO_APP_PASSWORD) + direct + "electrostock");
+          quit(app.getDB("electrostock").getCollection("_setup").findOne({_id: "initialized"}) ? 0 : 1);
+      interval: 5s
+      timeout: 5s
+      start_period: 20s
+      retries: 12
+
+volumes:
+  mongo-data:

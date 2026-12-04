@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -79,8 +80,20 @@ public class CatalogExceptionHandler {
 
     @ExceptionHandler({DataAccessResourceFailureException.class, MongoException.class})
     public ResponseEntity<Map<String, Object>> handleDatabaseUnavailable(Exception ex) {
+        if (ex instanceof MongoException mongo && mongo.hasErrorLabel(MongoException.TRANSIENT_TRANSACTION_ERROR_LABEL)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "detail", "The stock update conflicted with another database operation. Refresh and try again."
+            ));
+        }
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
             "detail", "MongoDB is currently unavailable. Configure MONGODB_URI and ensure the database is running."
+        ));
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> handleConcurrentEdit() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+            "detail", "The record was changed by another operation. Refresh and try again."
         ));
     }
 }
