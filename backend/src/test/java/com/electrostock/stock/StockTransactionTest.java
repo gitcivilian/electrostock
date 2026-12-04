@@ -34,7 +34,8 @@ import static org.mockito.Mockito.doThrow;
 @EnabledIfEnvironmentVariable(named = "STOCK_TEST_MONGODB_URI", matches = ".+")
 @SpringBootTest(properties = {
     "spring.data.mongodb.uri=${STOCK_TEST_MONGODB_URI}",
-    "spring.data.mongodb.auto-index-creation=true"
+    "spring.data.mongodb.auto-index-creation=true",
+    "electrostock.mongodb.transactions.enabled=true"
 })
 class StockTransactionTest {
     private static final StockActor OPERATOR = new StockActor("stock-test", StockRole.STOREKEEPER);

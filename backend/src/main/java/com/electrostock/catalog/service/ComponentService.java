@@ -50,6 +50,15 @@ public class ComponentService {
     }
 
     public List<ComponentResponse> list(String search, String categoryId, String statusParam) {
+        return list(search, categoryId, statusParam, false);
+    }
+
+    public List<ComponentResponse> list(
+        String search,
+        String categoryId,
+        String statusParam,
+        boolean lowStockOnly
+    ) {
         RecordStatus status = RecordStatus.fromParam(statusParam);
         Query query = CatalogQueryHelper.buildFilterQuery(
             search,
@@ -66,6 +75,11 @@ public class ComponentService {
             "description"
         );
         List<Component> components = mongoTemplate.find(query, Component.class);
+        if (lowStockOnly) {
+            components = components.stream()
+                .filter(ComponentService::isLowStock)
+                .toList();
+        }
         if (components.isEmpty()) {
             return List.of();
         }
@@ -281,12 +295,17 @@ public class ComponentService {
             component.getStorageLocation(),
             component.getReorderThreshold(),
             component.getCurrentStock(),
+            isLowStock(component),
             specs,
             component.getDescription(),
             component.isActive(),
             component.getCreatedAt(),
             component.getUpdatedAt()
         );
+    }
+
+    public static boolean isLowStock(Component component) {
+        return component.isActive() && component.getCurrentStock() <= component.getReorderThreshold();
     }
 
     private static String normalizePartNumber(String partNumber) {

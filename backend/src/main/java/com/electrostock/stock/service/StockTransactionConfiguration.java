@@ -1,14 +1,10 @@
 package com.electrostock.stock.service;
 
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.data.mongodb.MongoDatabaseFactory;
-import org.springframework.data.mongodb.MongoTransactionManager;
-
-@Configuration(proxyBeanMethods = false)
-public class StockTransactionConfiguration {
-    @Bean
-    MongoTransactionManager stockTransactionManager(MongoDatabaseFactory databaseFactory) {
-        return new MongoTransactionManager(databaseFactory);
+/**
+ * Transaction management for stock operations is configured in
+ * {@link com.electrostock.stock.config.MongoTransactionConfig}.
+ */
+final class StockTransactionConfiguration {
+    private StockTransactionConfiguration() {
     }
 }

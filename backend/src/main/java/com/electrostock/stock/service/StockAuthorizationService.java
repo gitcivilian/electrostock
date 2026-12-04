@@ -12,6 +12,7 @@ import java.security.MessageDigest;
 import java.security.Principal;
 import java.util.EnumSet;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -25,6 +26,11 @@ public class StockAuthorizationService {
 
     private final byte[] localToken;
 
+    public StockAuthorizationService() {
+        this("");
+    }
+
+    @Autowired
     public StockAuthorizationService(@Value("${STOCK_LOCAL_OPERATOR_TOKEN:}") String token) {
         if (!token.isEmpty() && !token.matches("[0-9a-fA-F]{64}")) {
             throw new IllegalArgumentException("STOCK_LOCAL_OPERATOR_TOKEN must be a 64-character hex value");

@@ -1,9 +1,11 @@
 package com.electrostock.stock.controller;
 
+import com.electrostock.stock.dto.BatchStockMovementRequest;
 import com.electrostock.stock.dto.StockAdjustmentRequest;
 import com.electrostock.stock.dto.StockIssueRequest;
 import com.electrostock.stock.dto.StockMovementResponse;
 import com.electrostock.stock.dto.StockReceiptRequest;
+import com.electrostock.stock.dto.StockReconciliationResponse;
 import com.electrostock.stock.dto.StockReturnRequest;
 import com.electrostock.stock.service.StockAuthorizationService;
 import com.electrostock.stock.service.StockService;
@@ -72,19 +74,34 @@ public class StockMovementController {
         return stockService.recordAdjustment(request, authorizationService.resolveActor(servletRequest));
     }
 
+    @PostMapping("/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<StockMovementResponse> recordBatch(
+        @Valid @RequestBody BatchStockMovementRequest request,
+        HttpServletRequest servletRequest
+    ) {
+        return stockService.executeBatch(request, authorizationService.resolveActor(servletRequest));
+    }
+
     @GetMapping("/movements")
     public List<StockMovementResponse> listMovements(
         @RequestParam(required = false) String componentId,
         @RequestParam(required = false) String movementType,
+        @RequestParam(required = false) String performedBy,
         @RequestParam(required = false) String search,
         @RequestParam(required = false) Instant from,
         @RequestParam(required = false) Instant to
     ) {
-        return stockService.listMovements(componentId, movementType, search, from, to);
+        return stockService.listMovements(componentId, movementType, performedBy, search, from, to);
     }
 
     @GetMapping("/movements/{id}")
     public StockMovementResponse getMovementById(@PathVariable String id) {
         return stockService.getMovementById(id);
+    }
+
+    @GetMapping("/components/{componentId}/reconcile")
+    public StockReconciliationResponse reconcileComponent(@PathVariable String componentId) {
+        return stockService.reconcileComponent(componentId);
     }
 }

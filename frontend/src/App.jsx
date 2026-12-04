@@ -2,13 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { listCategories, listComponents, request } from './api.js';
 import CategoryCatalog from './components/CategoryCatalog.jsx';
 import ComponentCatalog from './components/ComponentCatalog.jsx';
-import { ArchiveIcon, ChipIcon, LayersIcon, RefreshIcon } from './components/Icons.jsx';
+import {
+  AlertTriangleIcon,
+  ArchiveIcon,
+  ChipIcon,
+  LayersIcon,
+  RefreshIcon,
+} from './components/Icons.jsx';
+import InventoryDashboard from './components/InventoryDashboard.jsx';
 import StockMovements from './components/StockMovements.jsx';
 
 export default function App() {
   const [healthStatus, setHealthStatus] = useState('checking');
   const [revision, setRevision] = useState(0);
-  const [activeTab, setActiveTab] = useState('components');
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [movementComponentId, setMovementComponentId] = useState('');
+  const [catalogLowStockOnly, setCatalogLowStockOnly] = useState(false);
   const [categories, setCategories] = useState([]);
   const [allComponents, setAllComponents] = useState([]);
   const [catalogVersion, setCatalogVersion] = useState(0);
@@ -34,7 +43,11 @@ export default function App() {
         const up = body?.status === 'UP';
         setHealthStatus(up ? 'connected' : 'unavailable');
         if (up) {
-          refreshCatalogSummary().then(() => setCatalogVersion(value => value + 1));
+          refreshCatalogSummary().then(() => {
+            if (revision > 0) {
+              setCatalogVersion(value => value + 1);
+            }
+          });
         }
       })
       .catch(() => {
@@ -56,6 +69,11 @@ export default function App() {
   const inactiveCount =
     (categories.length - activeCategoryCount) + (totalComponentCount - activeComponentCount);
 
+  const lowStockCount = allComponents.filter(component => component.lowStock).length;
+  const outOfStockCount = allComponents.filter(
+    component => component.active && (component.currentStock ?? 0) === 0
+  ).length;
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -74,8 +92,19 @@ export default function App() {
             <nav className="nav-tabs" aria-label="Workspace sections">
               <button
                 type="button"
+                className={`nav-tab ${activeTab === 'dashboard' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('dashboard')}
+              >
+                <span>Dashboard</span>
+                {lowStockCount > 0 && <span className="tab-count warn-count">{lowStockCount}</span>}
+              </button>
+              <button
+                type="button"
                 className={`nav-tab ${activeTab === 'components' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('components')}
+                onClick={() => {
+                  setCatalogLowStockOnly(false);
+                  setActiveTab('components');
+                }}
               >
                 <span>Components</span>
                 <span className="tab-count">{totalComponentCount}</span>
@@ -91,7 +120,10 @@ export default function App() {
               <button
                 type="button"
                 className={`nav-tab ${activeTab === 'movements' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('movements')}
+                onClick={() => {
+                  setMovementComponentId('');
+                  setActiveTab('movements');
+                }}
               >
                 <span>Stock Movements</span>
               </button>
@@ -132,6 +164,24 @@ export default function App() {
             </div>
           </article>
 
+          <article
+            className="kpi-card is-clickable"
+            onClick={() => {
+              setCatalogLowStockOnly(true);
+              setActiveTab('components');
+            }}
+            title="Click to filter low-stock components"
+          >
+            <div>
+              <div className="kpi-label">Low-Stock Alerts</div>
+              <div className="kpi-value">{lowStockCount}</div>
+              <div className="kpi-meta">{outOfStockCount} out of stock</div>
+            </div>
+            <div className={`kpi-icon ${lowStockCount > 0 ? 'warn-icon' : ''}`}>
+              <AlertTriangleIcon />
+            </div>
+          </article>
+
           <article className="kpi-card">
             <div>
               <div className="kpi-label">Active Categories</div>
@@ -155,12 +205,34 @@ export default function App() {
           </article>
         </section>
 
+        {activeTab === 'dashboard' && (
+          <InventoryDashboard
+            key={`dashboard-${catalogVersion}`}
+            components={allComponents}
+            onInventoryChanged={refreshCatalogSummary}
+            onOpenLowStockCatalog={() => {
+              setCatalogLowStockOnly(true);
+              setActiveTab('components');
+            }}
+            onViewHistory={componentId => {
+              setMovementComponentId(componentId);
+              setActiveTab('movements');
+            }}
+          />
+        )}
+
         {activeTab === 'components' && (
           <ComponentCatalog
             key={`components-${catalogVersion}`}
             categories={categories}
+            lowStockOnly={catalogLowStockOnly}
+            onLowStockOnlyChange={setCatalogLowStockOnly}
             onComponentsChanged={refreshCatalogSummary}
             onSwitchToCategories={() => setActiveTab('categories')}
+            onViewHistory={componentId => {
+              setMovementComponentId(componentId);
+              setActiveTab('movements');
+            }}
           />
         )}
 
@@ -172,6 +244,8 @@ export default function App() {
           <StockMovements
             key={`movements-${catalogVersion}`}
             components={allComponents}
+            componentId={movementComponentId}
+            onComponentIdChange={setMovementComponentId}
             onStockChanged={refreshCatalogSummary}
             onSwitchToComponents={() => setActiveTab('components')}
           />
@@ -179,7 +253,7 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        <span>ElectroStock · Member 2 Catalog &amp; Stock Workspace</span>
+        <span>ElectroStock · Member 2 Inventory, Stock &amp; Reporting Workspace</span>
         <span>Spring Boot · MongoDB · Immutable stock movement ledger</span>
       </footer>
     </div>

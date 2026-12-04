@@ -3,10 +3,11 @@ import {
   activateComponent,
   createComponent,
   deactivateComponent,
+  exportInventoryCsv,
   listComponents,
   updateComponent,
 } from '../api.js';
-import { ChipIcon, CloseIcon, PinIcon, PlusIcon, SearchIcon } from './Icons.jsx';
+import { ChipIcon, CloseIcon, DownloadIcon, PinIcon, PlusIcon, SearchIcon } from './Icons.jsx';
 import StockMovementModal from './StockMovementModal.jsx';
 
 const UNIT_SUGGESTIONS = ['pcs', 'reels', 'tubes', 'trays', 'packs', 'meters', 'kits'];
@@ -30,11 +31,20 @@ const EMPTY_FORM = {
   specs: [{ key: '', value: '' }],
 };
 
-export default function ComponentCatalog({ categories, onComponentsChanged, onSwitchToCategories }) {
+export default function ComponentCatalog({
+  categories,
+  lowStockOnly = false,
+  onLowStockOnlyChange,
+  onComponentsChanged,
+  onSwitchToCategories,
+  onViewHistory,
+}) {
   const [components, setComponents] = useState([]);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [localLowStockOnly, setLocalLowStockOnly] = useState(lowStockOnly);
+  const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -47,11 +57,21 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
   const [stockTarget, setStockTarget] = useState(null);
 
   const activeCategories = categories.filter(category => category.active);
+  const effectiveLowStockOnly = onLowStockOnlyChange ? lowStockOnly : localLowStockOnly;
+
+  function updateLowStockFilter(nextValue) {
+    if (onLowStockOnlyChange) {
+      onLowStockOnlyChange(nextValue);
+    } else {
+      setLocalLowStockOnly(nextValue);
+    }
+  }
 
   async function loadComponents(
     currentSearch = search,
     currentCategory = categoryFilter,
-    currentStatus = statusFilter
+    currentStatus = statusFilter,
+    currentLowStockOnly = effectiveLowStockOnly
   ) {
     setLoading(true);
     setError('');
@@ -60,6 +80,7 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
         search: currentSearch,
         categoryId: currentCategory,
         status: currentStatus,
+        lowStockOnly: currentLowStockOnly,
       });
       setComponents(data);
     } catch (err) {
@@ -71,10 +92,10 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      loadComponents(search, categoryFilter, statusFilter);
+      loadComponents(search, categoryFilter, statusFilter, effectiveLowStockOnly);
     }, 180);
     return () => clearTimeout(timer);
-  }, [search, categoryFilter, statusFilter]);
+  }, [search, categoryFilter, statusFilter, effectiveLowStockOnly]);
 
   useEffect(() => {
     if (!formOpen) return undefined;
@@ -125,6 +146,7 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
     setFormOpen(false);
     setEditingId(null);
     setForm(EMPTY_FORM);
+    setError('');
   }
 
   function updateSpecRow(index, field, value) {
@@ -236,7 +258,26 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
   const selectableCategories = categories.filter(
     category => category.active || (editingId && category.id === form.categoryId)
   );
-  const hasFilters = Boolean(search.trim()) || Boolean(categoryFilter) || statusFilter !== 'ALL';
+  const hasFilters =
+    Boolean(search.trim()) || Boolean(categoryFilter) || statusFilter !== 'ALL' || effectiveLowStockOnly;
+
+  async function handleExportCsv() {
+    setExporting(true);
+    setError('');
+    try {
+      await exportInventoryCsv({
+        search,
+        categoryId: categoryFilter,
+        status: statusFilter,
+        lowStockOnly: effectiveLowStockOnly,
+      });
+      setNotice('Exported filtered inventory CSV report.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <section className="panel" aria-labelledby="components-heading">
@@ -245,10 +286,16 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
           <h2 id="components-heading">Component Catalog</h2>
           <p>Track part numbers, technical specs, storage bins, units, and minimum reorder thresholds.</p>
         </div>
-        <button type="button" onClick={openCreateForm} disabled={activeCategories.length === 0}>
-          <PlusIcon />
-          <span>New component</span>
-        </button>
+        <div className="row-actions">
+          <button type="button" className="secondary" onClick={handleExportCsv} disabled={exporting}>
+            <DownloadIcon />
+            <span>{exporting ? 'Exporting…' : 'Export CSV'}</span>
+          </button>
+          <button type="button" onClick={openCreateForm} disabled={activeCategories.length === 0}>
+            <PlusIcon />
+            <span>New component</span>
+          </button>
+        </div>
       </div>
 
       <div className="panel-body">
@@ -311,6 +358,15 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            className={`toggle-chip ${effectiveLowStockOnly ? 'is-active' : ''}`}
+            onClick={() => updateLowStockFilter(!effectiveLowStockOnly)}
+            aria-pressed={effectiveLowStockOnly}
+          >
+            Low stock only
+          </button>
         </div>
 
         {error && !formOpen && (
@@ -353,6 +409,7 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
                   setSearch('');
                   setCategoryFilter('');
                   setStatusFilter('ALL');
+                  updateLowStockFilter(false);
                 }}
               >
                 Reset filters
@@ -412,9 +469,16 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
                         {component.packageType && <div className="sub-cell">{component.packageType}</div>}
                       </td>
                       <td>
-                        <div className={`stock-balance ${(component.currentStock ?? 0) <= (component.reorderThreshold ?? 0) ? 'stock-low' : ''}`}>
+                        <div className={`stock-balance ${component.lowStock ? 'stock-low' : ''}`}>
                           <span>{component.currentStock ?? 0} {component.unit || 'pcs'}</span>
                         </div>
+                        {component.lowStock && (
+                          <div style={{ marginTop: 4 }}>
+                            <span className={`stock-alert-badge ${(component.currentStock ?? 0) === 0 ? 'is-out' : 'is-low'}`}>
+                              {(component.currentStock ?? 0) === 0 ? 'Out of stock' : 'Low stock'}
+                            </span>
+                          </div>
+                        )}
                         <div className="threshold-line">
                           Min: <strong>{component.reorderThreshold ?? 0}</strong> {component.unit || 'pcs'}
                         </div>
@@ -439,6 +503,17 @@ export default function ComponentCatalog({ categories, onComponentsChanged, onSw
                           >
                             Stock
                           </button>
+                          {onViewHistory && (
+                            <button
+                              type="button"
+                              className="secondary small"
+                              onClick={() => onViewHistory(component.id)}
+                              disabled={busyId === component.id}
+                              title="View auditable stock movement history"
+                            >
+                              History
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="secondary small"

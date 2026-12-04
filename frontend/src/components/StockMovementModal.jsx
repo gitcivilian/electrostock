@@ -22,6 +22,10 @@ export default function StockMovementModal({
   onRecorded,
 }) {
   const activeComponents = components.filter(component => component.active);
+  const selectableComponents =
+    initialComponent && !activeComponents.some(c => c.id === initialComponent.id)
+      ? [initialComponent, ...activeComponents]
+      : activeComponents;
 
   const [movementType, setMovementType] = useState('RECEIPT');
   const [componentId, setComponentId] = useState('');
@@ -38,7 +42,7 @@ export default function StockMovementModal({
     setOperatorToken('');
     if (!open) return;
     setMovementType('RECEIPT');
-    setComponentId(initialComponent?.id || activeComponents[0]?.id || '');
+    setComponentId(initialComponent?.id || selectableComponents[0]?.id || '');
     setQuantity('1');
     setQuantityDelta('1');
     setReferenceNumber('');
@@ -46,6 +50,12 @@ export default function StockMovementModal({
     setReason('');
     setError('');
   }, [open, initialComponent?.id]);
+
+  useEffect(() => {
+    if (open && !componentId && selectableComponents.length > 0) {
+      setComponentId(selectableComponents[0].id);
+    }
+  }, [open, componentId, selectableComponents.length]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -63,9 +73,27 @@ export default function StockMovementModal({
   }
 
   const selectedComponent =
-    activeComponents.find(component => component.id === componentId) || initialComponent;
+    selectableComponents.find(component => component.id === componentId) || initialComponent;
   const unit = selectedComponent?.unit || 'pcs';
+  const currentStock = selectedComponent?.currentStock ?? 0;
+  const reorderThreshold = selectedComponent?.reorderThreshold ?? 0;
   const reasonRequired = movementType === 'RETURN' || movementType === 'ADJUSTMENT';
+
+  const parsedQty = Number.parseInt(quantity, 10);
+  const parsedDelta = Number.parseInt(quantityDelta, 10);
+  const effectiveDelta =
+    movementType === 'ADJUSTMENT'
+      ? (Number.isNaN(parsedDelta) ? null : parsedDelta)
+      : (Number.isNaN(parsedQty) ? null : (movementType === 'ISSUE' ? -parsedQty : parsedQty));
+
+  const projectedBalance = effectiveDelta !== null ? currentStock + effectiveDelta : null;
+  const isOverIssue = projectedBalance !== null && projectedBalance < 0;
+  const willBeLowStock =
+    !isOverIssue &&
+    effectiveDelta !== null &&
+    effectiveDelta < 0 &&
+    projectedBalance !== null &&
+    projectedBalance <= reorderThreshold;
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -73,6 +101,12 @@ export default function StockMovementModal({
 
     if (!componentId) {
       setError('Please select an active component.');
+      return;
+    }
+    if (isOverIssue) {
+      setError(
+        `Insufficient stock for ${selectedComponent?.partNumber || 'component'}: available ${currentStock} ${unit}, requested reduction ${Math.abs(effectiveDelta)} ${unit}.`
+      );
       return;
     }
 
@@ -89,7 +123,6 @@ export default function StockMovementModal({
     try {
       let result;
       if (movementType === 'ADJUSTMENT') {
-        const parsedDelta = Number.parseInt(quantityDelta, 10);
         if (Number.isNaN(parsedDelta) || parsedDelta === 0) {
           throw new Error('Adjustment quantity delta must be a non-zero whole number (e.g. +5 or -3).');
         }
@@ -103,7 +136,6 @@ export default function StockMovementModal({
           token
         );
       } else {
-        const parsedQty = Number.parseInt(quantity, 10);
         if (Number.isNaN(parsedQty) || parsedQty < 1) {
           throw new Error('Quantity must be at least 1.');
         }
@@ -166,7 +198,7 @@ export default function StockMovementModal({
           <div>
             <h3 id="stock-modal-title">Record Stock Movement</h3>
             <p className="modal-subtitle">
-              Updates component stock balance atomically and appends an immutable ledger entry.
+              Updates component stock balance and immutable ledger inside one atomic MongoDB transaction.
             </p>
           </div>
           <button
@@ -216,9 +248,9 @@ export default function StockMovementModal({
                   <option value="" disabled>
                     Select an active component
                   </option>
-                  {activeComponents.map(component => (
+                  {selectableComponents.map(component => (
                     <option key={component.id} value={component.id}>
-                      {component.partNumber} — {component.name} ({component.currentStock ?? 0} {component.unit})
+                      {component.partNumber} — {component.name} ({component.currentStock ?? 0} {component.unit || 'pcs'})
                     </option>
                   ))}
                 </select>
@@ -228,13 +260,31 @@ export default function StockMovementModal({
             {selectedComponent && (
               <div className="component-summary-banner">
                 <span>
-                  Current stock: <strong>{selectedComponent.currentStock ?? 0} {unit}</strong>
+                  Current stock: <strong>{currentStock} {unit}</strong>
                 </span>
                 <span>
-                  Min threshold: <strong>{selectedComponent.reorderThreshold ?? 0} {unit}</strong>
+                  Min threshold: <strong>{reorderThreshold} {unit}</strong>
                 </span>
+                {projectedBalance !== null && (
+                  <span className={isOverIssue ? 'projected-bad' : willBeLowStock ? 'projected-warn' : 'projected-ok'}>
+                    Projected: <strong>{currentStock} → {projectedBalance} {unit}</strong>
+                  </span>
+                )}
+              </div>
+            )}
+
+            {isOverIssue && (
+              <div role="alert" className="alert error" style={{ marginBottom: 0 }}>
                 <span>
-                  Bin: <strong>{selectedComponent.storageLocation || '—'}</strong>
+                  Insufficient stock: cannot issue or reduce more than the {currentStock} {unit} currently available.
+                </span>
+              </div>
+            )}
+
+            {willBeLowStock && (
+              <div className="alert info" style={{ marginBottom: 0 }}>
+                <span>
+                  Low-stock advisory: projected balance ({projectedBalance} {unit}) is at or below the reorder threshold ({reorderThreshold} {unit}).
                 </span>
               </div>
             )}
@@ -344,7 +394,7 @@ export default function StockMovementModal({
             <button type="button" className="secondary" onClick={onClose} disabled={submitting}>
               Cancel
             </button>
-            <button type="submit" disabled={submitting || activeComponents.length === 0}>
+            <button type="submit" disabled={submitting || selectableComponents.length === 0 || isOverIssue}>
               {submitting ? 'Recording…' : `Record ${movementType.toLowerCase()}`}
             </button>
           </div>

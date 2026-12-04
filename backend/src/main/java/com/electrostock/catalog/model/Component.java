@@ -37,6 +37,8 @@ public class Component {
 
     private int currentStock;
 
+    private long ledgerSequence;
+
     @Version
     private Long version;
 
@@ -142,6 +144,14 @@ public class Component {
 
     public void setCurrentStock(int currentStock) {
         this.currentStock = currentStock;
+    }
+
+    public long getLedgerSequence() {
+        return ledgerSequence;
+    }
+
+    public void setLedgerSequence(long ledgerSequence) {
+        this.ledgerSequence = ledgerSequence;
     }
 
     public Long getVersion() {

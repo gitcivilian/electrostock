@@ -41,9 +41,9 @@ Each member owns the Spring Boot APIs, React screens, tests, and documentation f
 - [x] Implement stock receipts, issues, returns, and authorized adjustments.
 - [x] Update stock balances and the transaction ledger atomically; prevent insufficient-stock issues.
 - [x] Build stock movement forms and auditable history screens.
-- [ ] Implement low-stock indicators, inventory dashboard data, and filtered CSV reports.
+- [x] Implement low-stock indicators, inventory dashboard data, and filtered CSV reports.
 - [x] Test validation, stock rollback, and concurrent stock updates.
-- [ ] Document the inventory schema and stock-accounting rules.
+- [x] Document the inventory schema and stock-accounting rules.
 
 ### Member 3 — name and GitHub account to be added
 
@@ -148,6 +148,7 @@ Use separate feature branches and pull requests for each setup task, then merge 
 - [Team plan](docs/TEAM_PLAN.md)
 - [Project plan](docs/PROJECT_PLAN.md)
 - [Endpoint notes](docs/API.md)
+- [Inventory schema and stock-accounting rules](docs/INVENTORY_SCHEMA_AND_ACCOUNTING.md)
 - [Meeting log](docs/MEETING_LOG.md)
 - [Contribution guide](CONTRIBUTING.md)
 - [Backend README](backend/README.md)

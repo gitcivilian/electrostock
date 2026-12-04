@@ -47,8 +47,8 @@ export function activateCategory(id) {
   return request(`/api/categories/${encodeURIComponent(id)}/activate`, { method: 'PATCH' });
 }
 
-export function listComponents({ search = '', categoryId = '', status = 'ALL' } = {}) {
-  return request(`/api/components${buildQuery({ search, categoryId, status })}`);
+export function listComponents({ search = '', categoryId = '', status = 'ALL', lowStockOnly = false } = {}) {
+  return request(`/api/components${buildQuery({ search, categoryId, status, lowStockOnly: lowStockOnly ? 'true' : '' })}`);
 }
 
 export function createComponent(payload) {
@@ -71,8 +71,15 @@ function operatorHeaders(token) {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export function listStockMovements({ componentId = '', movementType = '', search = '', from = '', to = '' } = {}) {
-  return request(`/api/stock/movements${buildQuery({ componentId, movementType, search, from, to })}`);
+export function listStockMovements({
+  componentId = '',
+  movementType = '',
+  performedBy = '',
+  search = '',
+  from = '',
+  to = '',
+} = {}) {
+  return request(`/api/stock/movements${buildQuery({ componentId, movementType, performedBy, search, from, to })}`);
 }
 
 export function recordStockReceipt(payload, token) {
@@ -89,4 +96,60 @@ export function recordStockReturn(payload, token) {
 
 export function recordStockAdjustment(payload, token) {
   return jsonRequest('/api/stock/adjustments', 'POST', payload, operatorHeaders(token));
+}
+
+export function recordBatchStockMovement(payload, token) {
+  return jsonRequest('/api/stock/batch', 'POST', payload, operatorHeaders(token));
+}
+
+export function reconcileComponentStock(componentId) {
+  return request(`/api/stock/components/${encodeURIComponent(componentId)}/reconcile`);
+}
+
+export function fetchInventoryDashboard() {
+  return request('/api/reports/dashboard');
+}
+
+export async function downloadCsvReport(path, fallbackFilename) {
+  const response = await fetch(path);
+  if (!response.ok) {
+    const text = await response.text();
+    let detail = `Export failed (${response.status})`;
+    try {
+      const parsed = text ? JSON.parse(text) : null;
+      detail = parsed?.detail || detail;
+    } catch {
+      // Ignore non-JSON error body
+    }
+    throw new Error(detail);
+  }
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export function exportInventoryCsv({ search = '', categoryId = '', status = 'ALL', lowStockOnly = false } = {}) {
+  const query = buildQuery({ search, categoryId, status, lowStockOnly: lowStockOnly ? 'true' : '' });
+  return downloadCsvReport(`/api/reports/inventory/csv${query}`, 'electrostock-inventory.csv');
+}
+
+export function exportMovementsCsv({
+  componentId = '',
+  movementType = '',
+  performedBy = '',
+  search = '',
+  from = '',
+  to = '',
+} = {}) {
+  const query = buildQuery({ componentId, movementType, performedBy, search, from, to });
+  return downloadCsvReport(`/api/reports/movements/csv${query}`, 'electrostock-stock-movements.csv');
 }

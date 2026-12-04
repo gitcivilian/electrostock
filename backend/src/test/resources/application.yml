@@ -7,3 +7,7 @@ management:
   health:
     mongo:
       enabled: false
+electrostock:
+  mongodb:
+    transactions:
+      enabled: false
