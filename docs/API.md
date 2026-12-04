@@ -30,6 +30,8 @@ When Spring Boot runs normally, Actuator checks MongoDB connectivity and returns
 
 ## Stock Movements (`/api/stock`)
 
+For full collection schemas, accounting invariants, role permissions, idempotency keys, and rollback mechanics, see [Inventory schema and stock-accounting rules](INVENTORY_SCHEMA_AND_ACCOUNTING.md).
+
 All stock mutations execute inside a MongoDB ACID transaction (`MongoTransactionManager` on replica-set deployments such as MongoDB Atlas) to update `currentStock` atomically and append an immutable entry to `stock_movements` (rejecting movements on inactive components or insufficient-stock reductions with `409 Conflict`).
 
 - `POST /api/stock/receipts` — Record incoming stock (`componentId`, `quantity >= 1`, optional `referenceType`, `referenceNumber`, `idempotencyKey`, `reason`). Also exposed via `StockService.recordVerifiedGoodsReceipt(...)` so Member 3's verified goods receipts update stock exactly once.

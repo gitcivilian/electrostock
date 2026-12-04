@@ -272,7 +272,18 @@ public class StockService {
         Component component = componentRepository.findById(normalizedId)
             .orElseThrow(() -> new ResourceNotFoundException("Component not found: " + normalizedId));
 
-        List<StockMovement> movements = stockMovementRepository.findByComponentIdOrderByOccurredAtAsc(normalizedId);
+        List<StockMovement> movements = stockMovementRepository.findByComponentIdOrderByOccurredAtAsc(normalizedId)
+            .stream()
+            .sorted((a, b) -> {
+                if (a.getSequenceNumber() > 0 && b.getSequenceNumber() > 0) {
+                    return Long.compare(a.getSequenceNumber(), b.getSequenceNumber());
+                }
+                if (a.getOccurredAt() != null && b.getOccurredAt() != null) {
+                    return a.getOccurredAt().compareTo(b.getOccurredAt());
+                }
+                return 0;
+            })
+            .toList();
         int runningStock = 0;
         boolean chainConsistent = true;
         Instant lastOccurredAt = null;
@@ -338,6 +349,7 @@ public class StockService {
         Query atomicQuery = buildAtomicBalanceQuery(componentId, delta);
         Update atomicUpdate = new Update()
             .inc("currentStock", delta)
+            .inc("ledgerSequence", 1L)
             .set("updatedAt", now);
 
         Component updated = mongoTemplate.findAndModify(
@@ -364,6 +376,7 @@ public class StockService {
         movement.setQuantity(Math.abs(delta));
         movement.setBalanceBefore(balanceBefore);
         movement.setBalanceAfter(balanceAfter);
+        movement.setSequenceNumber(updated.getLedgerSequence());
         movement.setReferenceType(CatalogQueryHelper.trimToNull(command.referenceType()));
         movement.setReferenceNumber(CatalogQueryHelper.trimToNull(command.referenceNumber()));
         movement.setIdempotencyKey(idempotencyKey);

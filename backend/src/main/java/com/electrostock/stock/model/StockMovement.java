@@ -31,6 +31,8 @@ public class StockMovement {
 
     private int balanceAfter;
 
+    private long sequenceNumber;
+
     private String referenceType;
 
     @Indexed
@@ -129,6 +131,14 @@ public class StockMovement {
 
     public void setBalanceAfter(int balanceAfter) {
         this.balanceAfter = balanceAfter;
+    }
+
+    public long getSequenceNumber() {
+        return sequenceNumber;
+    }
+
+    public void setSequenceNumber(long sequenceNumber) {
+        this.sequenceNumber = sequenceNumber;
     }
 
     public String getReferenceType() {
