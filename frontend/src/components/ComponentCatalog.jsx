@@ -7,7 +7,18 @@ import {
   listComponents,
   updateComponent,
 } from '../api.js';
-import { ChipIcon, CloseIcon, DownloadIcon, PinIcon, PlusIcon, SearchIcon } from './Icons.jsx';
+import {
+  AlertTriangleIcon,
+  ChipIcon,
+  CloseIcon,
+  DownloadIcon,
+  EditIcon,
+  HistoryIcon,
+  PinIcon,
+  PlusIcon,
+  SearchIcon,
+  SwapIcon,
+} from './Icons.jsx';
 import StockMovementModal from './StockMovementModal.jsx';
 
 const UNIT_SUGGESTIONS = ['pcs', 'reels', 'tubes', 'trays', 'packs', 'meters', 'kits'];
@@ -30,6 +41,15 @@ const EMPTY_FORM = {
   description: '',
   specs: [{ key: '', value: '' }],
 };
+
+function computeStockMeter(current, threshold, lowStock) {
+  if (current <= 0) {
+    return { pct: 4, state: 'is-out' };
+  }
+  const target = Math.max(threshold * 2, 10);
+  const pct = Math.min(100, Math.max(12, Math.round((current / target) * 100)));
+  return { pct, state: lowStock ? 'is-low' : '' };
+}
 
 export default function ComponentCatalog({
   categories,
@@ -255,6 +275,13 @@ export default function ComponentCatalog({
     }
   }
 
+  function resetFilters() {
+    setSearch('');
+    setCategoryFilter('');
+    setStatusFilter('ALL');
+    updateLowStockFilter(false);
+  }
+
   const selectableCategories = categories.filter(
     category => category.active || (editingId && category.id === form.categoryId)
   );
@@ -284,7 +311,7 @@ export default function ComponentCatalog({
       <div className="panel-header">
         <div>
           <h2 id="components-heading">Component Catalog</h2>
-          <p>Track part numbers, technical specs, storage bins, units, and minimum reorder thresholds.</p>
+          <p>Manage part numbers, technical specifications, storage bins, units, and minimum reorder thresholds.</p>
         </div>
         <div className="row-actions">
           <button type="button" className="secondary" onClick={handleExportCsv} disabled={exporting}>
@@ -301,72 +328,73 @@ export default function ComponentCatalog({
       <div className="panel-body">
         {activeCategories.length === 0 && (
           <div className="alert info">
-            <span>
-              Create at least one active category before adding components.
-            </span>
+            <span>Create at least one active category before adding components.</span>
             <button type="button" className="secondary small" onClick={onSwitchToCategories}>
               Go to Categories
             </button>
           </div>
         )}
 
-        <div className="toolbar">
-          <div className="search-box">
-            <span className="search-icon"><SearchIcon /></span>
-            <label className="sr-only" htmlFor="component-search">Search components</label>
-            <input
-              id="component-search"
-              type="search"
-              value={search}
-              onChange={event => setSearch(event.target.value)}
-              placeholder="Search part, name, manufacturer, location, or spec…"
-            />
-            {search && (
-              <button
-                type="button"
-                className="search-clear"
-                onClick={() => setSearch('')}
-                aria-label="Clear search"
-              >
-                <CloseIcon />
-              </button>
-            )}
-          </div>
+        <div className="filter-deck">
+          <div className="toolbar">
+            <div className="search-box">
+              <span className="search-icon"><SearchIcon /></span>
+              <label className="sr-only" htmlFor="component-search">Search components</label>
+              <input
+                id="component-search"
+                type="search"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                placeholder="Search part number, name, manufacturer, bin location, or spec…"
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="search-clear"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                >
+                  <CloseIcon />
+                </button>
+              )}
+            </div>
 
-          <label className="filter-select">
-            <span>Category</span>
-            <select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
-              <option value="">All categories</option>
-              {categories.map(category => (
-                <option key={category.id} value={category.id}>
-                  {category.code} — {category.name}
-                  {!category.active ? ' (Inactive)' : ''}
-                </option>
+            <label className="filter-select">
+              <span>Category</span>
+              <select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>
+                <option value="">All categories</option>
+                {categories.map(category => (
+                  <option key={category.id} value={category.id}>
+                    {category.code} — {category.name}
+                    {!category.active ? ' (Inactive)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="segmented" role="group" aria-label="Filter components by status">
+              {STATUS_OPTIONS.map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={statusFilter === option.value ? 'is-selected' : ''}
+                  onClick={() => setStatusFilter(option.value)}
+                >
+                  {option.label}
+                </button>
               ))}
-            </select>
-          </label>
+            </div>
 
-          <div className="segmented" role="group" aria-label="Filter components by status">
-            {STATUS_OPTIONS.map(option => (
-              <button
-                key={option.value}
-                type="button"
-                className={statusFilter === option.value ? 'is-selected' : ''}
-                onClick={() => setStatusFilter(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
+            <button
+              type="button"
+              className={`toggle-chip ${effectiveLowStockOnly ? 'is-active' : ''}`}
+              onClick={() => updateLowStockFilter(!effectiveLowStockOnly)}
+              aria-pressed={effectiveLowStockOnly}
+            >
+              <AlertTriangleIcon size={14} />
+              <span>Low stock only</span>
+            </button>
           </div>
-
-          <button
-            type="button"
-            className={`toggle-chip ${effectiveLowStockOnly ? 'is-active' : ''}`}
-            onClick={() => updateLowStockFilter(!effectiveLowStockOnly)}
-            aria-pressed={effectiveLowStockOnly}
-          >
-            Low stock only
-          </button>
         </div>
 
         {error && !formOpen && (
@@ -386,13 +414,27 @@ export default function ComponentCatalog({
           </div>
         )}
 
+        {!loading && components.length > 0 && (
+          <div className="results-meta-bar">
+            <span>
+              Showing <strong>{components.length}</strong> component{components.length === 1 ? '' : 's'}
+              {effectiveLowStockOnly ? ' flagged for low-stock replenishment' : ''}
+            </span>
+            {hasFilters && (
+              <button type="button" className="ghost small" onClick={resetFilters}>
+                Clear all filters
+              </button>
+            )}
+          </div>
+        )}
+
         {loading ? (
           <div className="empty-card">
             <p>Loading components…</p>
           </div>
         ) : components.length === 0 ? (
           <div className="empty-card">
-            <div className="empty-icon"><ChipIcon /></div>
+            <div className="empty-icon"><ChipIcon size={22} /></div>
             <h3>{hasFilters ? 'No matching components' : 'No components registered yet'}</h3>
             <p>
               {hasFilters
@@ -402,16 +444,7 @@ export default function ComponentCatalog({
                   : 'Create a category first, then register your electronic components here.'}
             </p>
             {hasFilters ? (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => {
-                  setSearch('');
-                  setCategoryFilter('');
-                  setStatusFilter('ALL');
-                  updateLowStockFilter(false);
-                }}
-              >
+              <button type="button" className="secondary" onClick={resetFilters}>
                 Reset filters
               </button>
             ) : (
@@ -424,123 +457,135 @@ export default function ComponentCatalog({
             )}
           </div>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Part Number</th>
-                  <th>Component &amp; Specs</th>
-                  <th>Category</th>
-                  <th>Manufacturer / Package</th>
-                  <th>Stock &amp; Location</th>
-                  <th>Status</th>
-                  <th className="actions-col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {components.map(component => {
-                  const specEntries = Object.entries(component.specifications || {});
-                  return (
-                    <tr key={component.id} className={!component.active ? 'row-inactive' : ''}>
-                      <td>
-                        <span className="code-pill">{component.partNumber}</span>
-                      </td>
-                      <td>
-                        <div className="primary-cell">{component.name}</div>
-                        {component.description && <div className="sub-cell">{component.description}</div>}
-                        {specEntries.length > 0 && (
-                          <div className="spec-chips">
-                            {specEntries.map(([key, value]) => (
-                              <span key={key} className="spec-chip">
-                                <strong>{key}:</strong> {value}
-                              </span>
-                            ))}
-                          </div>
+          <div className="component-cards-grid">
+            {components.map(component => {
+              const specEntries = Object.entries(component.specifications || {});
+              const current = component.currentStock ?? 0;
+              const threshold = component.reorderThreshold ?? 0;
+              const unit = component.unit || 'pcs';
+              const meter = computeStockMeter(current, threshold, component.lowStock);
+
+              return (
+                <article
+                  key={component.id}
+                  className={`component-card ${!component.active ? 'is-inactive' : ''}`}
+                >
+                  <div>
+                    <div className="component-card-top">
+                      <span className="code-pill">{component.partNumber}</span>
+                      <span className={`badge ${component.active ? 'badge-active' : 'badge-inactive'}`}>
+                        {component.active ? 'Active' : 'Inactive'}
+                      </span>
+                    </div>
+
+                    <h3 className="component-card-title">{component.name}</h3>
+                    <div className="sub-cell">
+                      {[component.manufacturer, component.packageType].filter(Boolean).join(' · ') || 'Standard component'}
+                    </div>
+                    {component.description && (
+                      <div className="sub-cell" style={{ marginTop: 6 }}>
+                        {component.description}
+                      </div>
+                    )}
+
+                    <div style={{ marginTop: 10 }}>
+                      <span className="category-tag">
+                        {component.categoryCode ? `${component.categoryCode} · ` : ''}
+                        {component.categoryName}
+                      </span>
+                    </div>
+
+                    {specEntries.length > 0 && (
+                      <div className="spec-chips" style={{ marginTop: 10 }}>
+                        {specEntries.slice(0, 5).map(([key, value]) => (
+                          <span key={key} className="spec-chip">
+                            <strong>{key}:</strong> {value}
+                          </span>
+                        ))}
+                        {specEntries.length > 5 && (
+                          <span className="spec-chip">+{specEntries.length - 5} more</span>
                         )}
-                      </td>
-                      <td>
-                        <span className="category-tag">
-                          {component.categoryCode ? `${component.categoryCode} · ` : ''}
-                          {component.categoryName}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="component-card-stock">
+                      <div className="component-card-stock-row">
+                        <span className={`stock-balance ${current === 0 ? 'stock-zero' : component.lowStock ? 'stock-low' : ''}`}>
+                          {current.toLocaleString()} {unit}
                         </span>
-                      </td>
-                      <td>
-                        <div className="primary-cell">{component.manufacturer || '—'}</div>
-                        {component.packageType && <div className="sub-cell">{component.packageType}</div>}
-                      </td>
-                      <td>
-                        <div className={`stock-balance ${component.lowStock ? 'stock-low' : ''}`}>
-                          <span>{component.currentStock ?? 0} {component.unit || 'pcs'}</span>
-                        </div>
-                        {component.lowStock && (
-                          <div style={{ marginTop: 4 }}>
-                            <span className={`stock-alert-badge ${(component.currentStock ?? 0) === 0 ? 'is-out' : 'is-low'}`}>
-                              {(component.currentStock ?? 0) === 0 ? 'Out of stock' : 'Low stock'}
-                            </span>
-                          </div>
+                        {component.lowStock ? (
+                          <span className={`stock-alert-badge ${current === 0 ? 'is-out' : 'is-low'}`}>
+                            {current === 0 ? 'Out of stock' : 'Low stock'}
+                          </span>
+                        ) : (
+                          <span className="count-text">Min {threshold} {unit}</span>
                         )}
-                        <div className="threshold-line">
-                          Min: <strong>{component.reorderThreshold ?? 0}</strong> {component.unit || 'pcs'}
-                        </div>
-                        <div className="location-pill" style={{ marginTop: 6 }}>
+                      </div>
+                      <div className="stock-meter" aria-hidden="true">
+                        <div className={`stock-meter-fill ${meter.state}`} style={{ width: `${meter.pct}%` }} />
+                      </div>
+                      <div className="component-card-stock-row">
+                        <span className="location-pill">
                           <PinIcon />
                           <span>{component.storageLocation || '—'}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`badge ${component.active ? 'badge-active' : 'badge-inactive'}`}>
-                          {component.active ? 'Active' : 'Inactive'}
                         </span>
-                      </td>
-                      <td className="actions-col">
-                        <div className="row-actions">
+                        <span className="count-text">Min: {threshold}</span>
+                      </div>
+                    </div>
+
+                    <div className="component-card-footer" style={{ marginTop: 12 }}>
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="small"
+                          onClick={() => setStockTarget(component)}
+                          disabled={!component.active || busyId === component.id}
+                        >
+                          <SwapIcon size={13} />
+                          <span>Stock</span>
+                        </button>
+                        {onViewHistory && (
                           <button
                             type="button"
                             className="secondary small"
-                            onClick={() => setStockTarget(component)}
-                            disabled={!component.active || busyId === component.id}
-                            title={component.active ? 'Record receipt, issue, return, or adjustment' : 'Activate component to record stock'}
-                          >
-                            Stock
-                          </button>
-                          {onViewHistory && (
-                            <button
-                              type="button"
-                              className="secondary small"
-                              onClick={() => onViewHistory(component.id)}
-                              disabled={busyId === component.id}
-                              title="View auditable stock movement history"
-                            >
-                              History
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="secondary small"
-                            onClick={() => openEditForm(component)}
+                            onClick={() => onViewHistory(component.id)}
                             disabled={busyId === component.id}
                           >
-                            Edit
+                            <HistoryIcon />
+                            <span>History</span>
                           </button>
-                          <button
-                            type="button"
-                            className={`${component.active ? 'danger-soft' : 'secondary'} small`}
-                            onClick={() => handleToggleActive(component)}
-                            disabled={busyId === component.id}
-                          >
-                            {busyId === component.id
-                              ? 'Updating…'
-                              : component.active
-                                ? 'Deactivate'
-                                : 'Activate'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        )}
+                      </div>
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="secondary small"
+                          onClick={() => openEditForm(component)}
+                          disabled={busyId === component.id}
+                        >
+                          <EditIcon />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={`${component.active ? 'danger-soft' : 'secondary'} small`}
+                          onClick={() => handleToggleActive(component)}
+                          disabled={busyId === component.id}
+                        >
+                          {busyId === component.id
+                            ? '…'
+                            : component.active
+                              ? 'Deactivate'
+                              : 'Activate'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </div>
@@ -559,7 +604,7 @@ export default function ComponentCatalog({
               <div>
                 <h3 id="cmp-modal-title">{editingId ? 'Edit Component' : 'New Component'}</h3>
                 <p className="modal-subtitle">
-                  Specify identity, storage bin, unit of measure, reorder threshold, and technical specs.
+                  Configure part identity, storage bin, unit of measure, reorder threshold, and technical specifications.
                 </p>
               </div>
               <button
@@ -697,14 +742,14 @@ export default function ComponentCatalog({
 
                 <div className="spec-section">
                   <div className="spec-header">
-                    <span>Technical specifications</span>
+                    <span>Technical specifications ({form.specs.filter(s => s.key.trim() || s.value.trim()).length}/25)</span>
                     <button
                       type="button"
                       className="secondary small"
                       onClick={addSpecRow}
                       disabled={form.specs.length >= 25}
                     >
-                      <PlusIcon />
+                      <PlusIcon size={13} />
                       <span>Add spec</span>
                     </button>
                   </div>

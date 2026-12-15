@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react';
 import { recordBatchStockMovement } from '../api.js';
-import { CloseIcon, PlusIcon } from './Icons.jsx';
+import {
+  ArrowDownLeftIcon,
+  ArrowUpRightIcon,
+  CloseIcon,
+  EyeIcon,
+  EyeOffIcon,
+  LockIcon,
+  PlusIcon,
+  RotateCcwIcon,
+} from './Icons.jsx';
 
 const BATCH_TYPES = [
-  { value: 'ISSUE', label: 'Batch Issue (-)' },
-  { value: 'RECEIPT', label: 'Batch Receipt (+)' },
-  { value: 'RETURN', label: 'Batch Return (+)' },
+  { value: 'ISSUE', label: 'Batch Issue (-)', hint: 'Multi-part kit issue', Icon: ArrowUpRightIcon },
+  { value: 'RECEIPT', label: 'Batch Receipt (+)', hint: 'Multi-line delivery', Icon: ArrowDownLeftIcon },
+  { value: 'RETURN', label: 'Batch Return (+)', hint: 'Return unused parts', Icon: RotateCcwIcon },
 ];
 
 export default function BatchStockModal({ open, components = [], onClose, onRecorded }) {
@@ -16,11 +25,13 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
   const [reason, setReason] = useState('');
   const [items, setItems] = useState([{ componentId: '', quantity: '1' }]);
   const [operatorToken, setOperatorToken] = useState('');
+  const [showToken, setShowToken] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setOperatorToken('');
+    setShowToken(false);
     if (!open) return;
     setMovementType('ISSUE');
     setReferenceNumber('');
@@ -164,20 +175,27 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
               </div>
             )}
 
-            <div className="segmented" role="group" aria-label="Batch movement type">
-              {BATCH_TYPES.map(option => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={movementType === option.value ? 'is-selected' : ''}
-                  onClick={() => {
-                    setMovementType(option.value);
-                    setError('');
-                  }}
-                >
-                  {option.label}
-                </button>
-              ))}
+            <div>
+              <h4 className="form-section-title">Batch Operation</h4>
+              <div className="type-selector-grid three-cols" role="group" aria-label="Batch movement type">
+                {BATCH_TYPES.map(({ value, label, hint, Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`type-option-card ${movementType === value ? 'is-selected' : ''}`}
+                    onClick={() => {
+                      setMovementType(value);
+                      setError('');
+                    }}
+                  >
+                    <span className="type-option-title">
+                      <Icon />
+                      <span>{label}</span>
+                    </span>
+                    <span className="type-option-hint">{hint}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="form-grid">
@@ -213,7 +231,7 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
                   onClick={addLine}
                   disabled={items.length >= 50 || activeComponents.length === 0}
                 >
-                  <PlusIcon />
+                  <PlusIcon size={13} />
                   <span>Add component</span>
                 </button>
               </div>
@@ -285,18 +303,32 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
 
             <div className="spec-section">
               <div className="spec-header">
-                <span>Local operator credentials</span>
+                <span className="spec-header-title">
+                  <LockIcon />
+                  <span>Local operator credentials</span>
+                </span>
               </div>
               <div className="form-grid">
-                <label>
+                <label className="full-span">
                   <span>Local stock operator token</span>
-                  <input
-                    type="password"
-                    maxLength={64}
-                    autoComplete="off"
-                    value={operatorToken}
-                    onChange={event => setOperatorToken(event.target.value)}
-                  />
+                  <div className="token-input-wrap">
+                    <input
+                      type={showToken ? 'text' : 'password'}
+                      maxLength={64}
+                      autoComplete="off"
+                      value={operatorToken}
+                      onChange={event => setOperatorToken(event.target.value)}
+                      placeholder="64-character hex operator token from .env"
+                    />
+                    <button
+                      type="button"
+                      className="token-toggle-btn"
+                      onClick={() => setShowToken(prev => !prev)}
+                      aria-label={showToken ? 'Hide operator token' : 'Show operator token'}
+                    >
+                      {showToken ? <EyeOffIcon /> : <EyeIcon />}
+                    </button>
+                  </div>
                 </label>
               </div>
             </div>

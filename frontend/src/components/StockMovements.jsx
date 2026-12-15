@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react';
 import { exportMovementsCsv, listStockMovements, reconcileComponentStock } from '../api.js';
 import BatchStockModal from './BatchStockModal.jsx';
-import { CloseIcon, DownloadIcon, PlusIcon, SearchIcon, SwapIcon } from './Icons.jsx';
+import {
+  AlertTriangleIcon,
+  CloseIcon,
+  DownloadIcon,
+  PlusIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  SwapIcon,
+} from './Icons.jsx';
 import StockMovementModal from './StockMovementModal.jsx';
 
 const TYPE_FILTERS = [
@@ -33,6 +41,11 @@ function toBoundaryIso(dateStr, endOfDay) {
     ? new Date(year, month - 1, day, 23, 59, 59, 999)
     : new Date(year, month - 1, day, 0, 0, 0, 0);
   return date.toISOString();
+}
+
+function actorInitials(name) {
+  const clean = (name || 'S').trim();
+  return clean.slice(0, 2).toUpperCase();
 }
 
 export default function StockMovements({
@@ -188,10 +201,13 @@ export default function StockMovements({
         <div>
           <div className="header-title-row">
             <h2 id="movements-heading">Stock Movements &amp; Audit Ledger</h2>
-            <span className="immutable-badge">Immutable Ledger · Atomic</span>
+            <span className="immutable-badge">
+              <ShieldCheckIcon size={13} />
+              <span>Immutable Ledger · Atomic</span>
+            </span>
           </div>
           <p>
-            Record receipts, issues, returns, and authorized adjustments; audit history by component, type, user, and date.
+            Record receipts, issues, returns, and authorized adjustments; audit causal history by part, type, operator, and date.
           </p>
         </div>
         <div className="row-actions">
@@ -225,97 +241,102 @@ export default function StockMovements({
           </div>
         )}
 
-        <div className="toolbar">
-          <div className="search-box">
-            <span className="search-icon"><SearchIcon /></span>
-            <label className="sr-only" htmlFor="movement-search">Search stock movements</label>
-            <input
-              id="movement-search"
-              type="search"
-              value={search}
-              onChange={event => setSearch(event.target.value)}
-              placeholder="Search part number, reference #, reason, or user…"
-            />
-            {search && (
-              <button
-                type="button"
-                className="search-clear"
-                onClick={() => setSearch('')}
-                aria-label="Clear search"
-              >
-                <CloseIcon />
+        <div className="filter-deck">
+          <div className="toolbar">
+            <div className="search-box">
+              <span className="search-icon"><SearchIcon /></span>
+              <label className="sr-only" htmlFor="movement-search">Search stock movements</label>
+              <input
+                id="movement-search"
+                type="search"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                placeholder="Search part number, reference #, reason, or user…"
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="search-clear"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                >
+                  <CloseIcon />
+                </button>
+              )}
+            </div>
+
+            <label className="filter-select">
+              <span>Component</span>
+              <select value={componentFilter} onChange={event => updateComponentFilter(event.target.value)}>
+                <option value="">All components</option>
+                {components.map(component => (
+                  <option key={component.id} value={component.id}>
+                    {component.partNumber} — {component.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="segmented" role="group" aria-label="Filter by movement type">
+              {TYPE_FILTERS.map(option => (
+                <button
+                  key={option.value || 'ALL'}
+                  type="button"
+                  className={typeFilter === option.value ? 'is-selected' : ''}
+                  onClick={() => setTypeFilter(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="audit-subfilters">
+            <label className="filter-inline">
+              <span>Operator</span>
+              <input
+                type="search"
+                value={userFilter}
+                onChange={event => setUserFilter(event.target.value)}
+                placeholder="Filter by user…"
+              />
+            </label>
+
+            <label className="filter-inline">
+              <span>From</span>
+              <input
+                type="date"
+                value={fromDate}
+                max={toDate || undefined}
+                onChange={event => setFromDate(event.target.value)}
+              />
+            </label>
+
+            <label className="filter-inline">
+              <span>To</span>
+              <input
+                type="date"
+                value={toDate}
+                min={fromDate || undefined}
+                onChange={event => setToDate(event.target.value)}
+              />
+            </label>
+
+            {hasFilters && (
+              <button type="button" className="secondary small" onClick={resetAllFilters}>
+                Reset filters
               </button>
             )}
           </div>
-
-          <label className="filter-select">
-            <span>Component</span>
-            <select value={componentFilter} onChange={event => updateComponentFilter(event.target.value)}>
-              <option value="">All components</option>
-              {components.map(component => (
-                <option key={component.id} value={component.id}>
-                  {component.partNumber} — {component.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="segmented" role="group" aria-label="Filter by movement type">
-            {TYPE_FILTERS.map(option => (
-              <button
-                key={option.value || 'ALL'}
-                type="button"
-                className={typeFilter === option.value ? 'is-selected' : ''}
-                onClick={() => setTypeFilter(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="audit-subfilters">
-          <label className="filter-inline">
-            <span>User</span>
-            <input
-              type="search"
-              value={userFilter}
-              onChange={event => setUserFilter(event.target.value)}
-              placeholder="Filter by user…"
-            />
-          </label>
-
-          <label className="filter-inline">
-            <span>From</span>
-            <input
-              type="date"
-              value={fromDate}
-              max={toDate || undefined}
-              onChange={event => setFromDate(event.target.value)}
-            />
-          </label>
-
-          <label className="filter-inline">
-            <span>To</span>
-            <input
-              type="date"
-              value={toDate}
-              min={fromDate || undefined}
-              onChange={event => setToDate(event.target.value)}
-            />
-          </label>
-
-          {hasFilters && (
-            <button type="button" className="secondary small" onClick={resetAllFilters}>
-              Reset filters
-            </button>
-          )}
         </div>
 
         {reconciliation && (
           <div className={`reconcile-bar ${reconciliation.balanced ? 'is-balanced' : 'is-mismatch'}`}>
-            <div>
-              <strong>{reconciliation.partNumber}</strong> · Ledger Audit Check
+            <div className="reconcile-title">
+              {reconciliation.balanced ? <ShieldCheckIcon /> : <AlertTriangleIcon />}
+              <span>
+                <span className="code-pill">{reconciliation.partNumber}</span> · Causal Ledger Integrity Verification
+              </span>
             </div>
             <div className="reconcile-metrics">
               <span>
@@ -351,13 +372,21 @@ export default function StockMovements({
           </div>
         )}
 
+        {!loading && movements.length > 0 && (
+          <div className="results-meta-bar">
+            <span>
+              Showing <strong>{movements.length}</strong> immutable ledger entr{movements.length === 1 ? 'y' : 'ies'}
+            </span>
+          </div>
+        )}
+
         {loading ? (
           <div className="empty-card">
             <p>Loading stock movement ledger…</p>
           </div>
         ) : movements.length === 0 ? (
           <div className="empty-card">
-            <div className="empty-icon"><SwapIcon /></div>
+            <div className="empty-icon"><SwapIcon size={22} /></div>
             <h3>{hasFilters ? 'No matching movements' : 'No stock movements recorded yet'}</h3>
             <p>
               {hasFilters
@@ -396,6 +425,7 @@ export default function StockMovements({
                 {movements.map(movement => {
                   const unit = movement.unit || 'pcs';
                   const isPositive = movement.quantityDelta > 0;
+                  const actor = movement.performedBy || 'system';
                   return (
                     <tr key={movement.id}>
                       <td className="count-text">{formatTimestamp(movement.occurredAt)}</td>
@@ -423,10 +453,15 @@ export default function StockMovements({
                         <div className="sub-cell">{movement.reason || '—'}</div>
                       </td>
                       <td>
-                        <div className="primary-cell">{movement.performedBy || 'system'}</div>
-                        {movement.performedByRole && (
-                          <span className="role-pill">{movement.performedByRole}</span>
-                        )}
+                        <div className="actor-cell">
+                          <span className="actor-avatar" aria-hidden="true">{actorInitials(actor)}</span>
+                          <div>
+                            <div className="primary-cell">{actor}</div>
+                            {movement.performedByRole && (
+                              <span className="role-pill">{movement.performedByRole}</span>
+                            )}
+                          </div>
+                        </div>
                       </td>
                       <td className="actions-col">
                         <button
@@ -474,7 +509,7 @@ export default function StockMovements({
             <div className="modal-header">
               <div>
                 <h3 id="audit-detail-title">Audit Ledger Entry</h3>
-                <p className="modal-subtitle">Immutable stock movement record</p>
+                <p className="modal-subtitle">Verified immutable stock movement record</p>
               </div>
               <button
                 type="button"
@@ -486,6 +521,26 @@ export default function StockMovements({
               </button>
             </div>
             <div className="modal-body">
+              <div className="audit-hero-card">
+                <div>
+                  <span className={`movement-badge movement-${selectedMovement.movementType.toLowerCase()}`}>
+                    {selectedMovement.movementType}
+                  </span>
+                  <div className="primary-cell" style={{ marginTop: 8 }}>
+                    {selectedMovement.partNumber} — {selectedMovement.componentName}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <span className={selectedMovement.quantityDelta > 0 ? 'stock-delta-pos' : 'stock-delta-neg'}>
+                    {selectedMovement.quantityDelta > 0 ? `+${selectedMovement.quantityDelta}` : selectedMovement.quantityDelta}{' '}
+                    {selectedMovement.unit || 'pcs'}
+                  </span>
+                  <div className="sub-cell" style={{ marginTop: 6 }}>
+                    {selectedMovement.balanceBefore} → <strong>{selectedMovement.balanceAfter}</strong> {selectedMovement.unit || 'pcs'}
+                  </div>
+                </div>
+              </div>
+
               <dl className="audit-detail-grid">
                 <div>
                   <dt>Movement ID</dt>
@@ -494,25 +549,6 @@ export default function StockMovements({
                 <div>
                   <dt>Occurred At</dt>
                   <dd>{formatTimestamp(selectedMovement.occurredAt)}</dd>
-                </div>
-                <div>
-                  <dt>Movement Type</dt>
-                  <dd>
-                    <span className={`movement-badge movement-${selectedMovement.movementType.toLowerCase()}`}>
-                      {selectedMovement.movementType}
-                    </span>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Component</dt>
-                  <dd>{selectedMovement.partNumber} — {selectedMovement.componentName}</dd>
-                </div>
-                <div>
-                  <dt>Balance Transition</dt>
-                  <dd>
-                    {selectedMovement.balanceBefore} → <strong>{selectedMovement.balanceAfter}</strong> {selectedMovement.unit || 'pcs'}{' '}
-                    ({selectedMovement.quantityDelta > 0 ? `+${selectedMovement.quantityDelta}` : selectedMovement.quantityDelta})
-                  </dd>
                 </div>
                 <div>
                   <dt>Recorded By</dt>
@@ -530,9 +566,9 @@ export default function StockMovements({
                     {selectedMovement.referenceNumber ? ` · ${selectedMovement.referenceNumber}` : ''}
                   </dd>
                 </div>
-                <div>
+                <div className="full-span">
                   <dt>Idempotency Key</dt>
-                  <dd>{selectedMovement.idempotencyKey || '—'}</dd>
+                  <dd>{selectedMovement.idempotencyKey ? <span className="code-pill">{selectedMovement.idempotencyKey}</span> : '—'}</dd>
                 </div>
                 <div className="full-span">
                   <dt>Reason / Notes</dt>
