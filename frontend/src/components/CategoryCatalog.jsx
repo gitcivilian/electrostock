@@ -6,7 +6,7 @@ import {
   listCategories,
   updateCategory,
 } from '../api.js';
-import { CloseIcon, LayersIcon, PlusIcon, SearchIcon } from './Icons.jsx';
+import { CloseIcon, EditIcon, LayersIcon, PlusIcon, SearchIcon } from './Icons.jsx';
 
 const EMPTY_FORM = {
   code: '',
@@ -144,13 +144,14 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
   }
 
   const hasFilters = Boolean(search.trim()) || statusFilter !== 'ALL';
+  const maxParts = Math.max(1, ...categories.map(c => c.componentCount || 0));
 
   return (
     <section className="panel" aria-labelledby="categories-heading">
       <div className="panel-header">
         <div>
           <h2 id="categories-heading">Category Catalog</h2>
-          <p>Organize parts into families and soft-deactivate categories no longer in use.</p>
+          <p>Organize electronic parts into standardized families and soft-deactivate retired categories safely.</p>
         </div>
         <button type="button" onClick={openCreateForm}>
           <PlusIcon />
@@ -159,40 +160,42 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
       </div>
 
       <div className="panel-body">
-        <div className="toolbar">
-          <div className="search-box">
-            <span className="search-icon"><SearchIcon /></span>
-            <label className="sr-only" htmlFor="category-search">Search categories</label>
-            <input
-              id="category-search"
-              type="search"
-              value={search}
-              onChange={event => setSearch(event.target.value)}
-              placeholder="Search by code, name, or description…"
-            />
-            {search && (
-              <button
-                type="button"
-                className="search-clear"
-                onClick={() => setSearch('')}
-                aria-label="Clear search"
-              >
-                <CloseIcon />
-              </button>
-            )}
-          </div>
+        <div className="filter-deck">
+          <div className="toolbar">
+            <div className="search-box">
+              <span className="search-icon"><SearchIcon /></span>
+              <label className="sr-only" htmlFor="category-search">Search categories</label>
+              <input
+                id="category-search"
+                type="search"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                placeholder="Search by category code, name, or description…"
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="search-clear"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                >
+                  <CloseIcon />
+                </button>
+              )}
+            </div>
 
-          <div className="segmented" role="group" aria-label="Filter categories by status">
-            {STATUS_OPTIONS.map(option => (
-              <button
-                key={option.value}
-                type="button"
-                className={statusFilter === option.value ? 'is-selected' : ''}
-                onClick={() => setStatusFilter(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
+            <div className="segmented" role="group" aria-label="Filter categories by status">
+              {STATUS_OPTIONS.map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={statusFilter === option.value ? 'is-selected' : ''}
+                  onClick={() => setStatusFilter(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -213,13 +216,33 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
           </div>
         )}
 
+        {!loading && categories.length > 0 && (
+          <div className="results-meta-bar">
+            <span>
+              Showing <strong>{categories.length}</strong> categor{categories.length === 1 ? 'y' : 'ies'}
+            </span>
+            {hasFilters && (
+              <button
+                type="button"
+                className="ghost small"
+                onClick={() => {
+                  setSearch('');
+                  setStatusFilter('ALL');
+                }}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        )}
+
         {loading ? (
           <div className="empty-card">
             <p>Loading categories…</p>
           </div>
         ) : categories.length === 0 ? (
           <div className="empty-card">
-            <div className="empty-icon"><LayersIcon /></div>
+            <div className="empty-icon"><LayersIcon size={22} /></div>
             <h3>{hasFilters ? 'No matching categories' : 'No categories yet'}</h3>
             <p>
               {hasFilters
@@ -250,58 +273,67 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
               <thead>
                 <tr>
                   <th>Code</th>
-                  <th>Category</th>
+                  <th>Category Family</th>
                   <th>Assigned Parts</th>
                   <th>Status</th>
                   <th className="actions-col">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {categories.map(category => (
-                  <tr key={category.id} className={!category.active ? 'row-inactive' : ''}>
-                    <td>
-                      <span className="code-pill">{category.code}</span>
-                    </td>
-                    <td>
-                      <div className="primary-cell">{category.name}</div>
-                      {category.description && <div className="sub-cell">{category.description}</div>}
-                    </td>
-                    <td>
-                      <span className="count-text">
-                        <strong>{category.activeComponentCount}</strong> active / {category.componentCount} total
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`badge ${category.active ? 'badge-active' : 'badge-inactive'}`}>
-                        {category.active ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td className="actions-col">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="secondary small"
-                          onClick={() => openEditForm(category)}
-                          disabled={busyId === category.id}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className={`${category.active ? 'danger-soft' : 'secondary'} small`}
-                          onClick={() => handleToggleActive(category)}
-                          disabled={busyId === category.id}
-                        >
-                          {busyId === category.id
-                            ? 'Updating…'
-                            : category.active
-                              ? 'Deactivate'
-                              : 'Activate'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {categories.map(category => {
+                  const densityPct = Math.round(((category.componentCount || 0) / maxParts) * 100);
+                  return (
+                    <tr key={category.id} className={!category.active ? 'row-inactive' : ''}>
+                      <td>
+                        <span className="code-pill">{category.code}</span>
+                      </td>
+                      <td>
+                        <div className="primary-cell">{category.name}</div>
+                        {category.description && <div className="sub-cell">{category.description}</div>}
+                      </td>
+                      <td>
+                        <span className="count-text">
+                          <strong>{category.activeComponentCount}</strong> active / {category.componentCount} total
+                        </span>
+                        <div className="share-bar-wrap">
+                          <div className="share-bar" aria-hidden="true">
+                            <div className="share-bar-fill" style={{ width: `${densityPct}%` }} />
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`badge ${category.active ? 'badge-active' : 'badge-inactive'}`}>
+                          {category.active ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td className="actions-col">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="secondary small"
+                            onClick={() => openEditForm(category)}
+                            disabled={busyId === category.id}
+                          >
+                            <EditIcon />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`${category.active ? 'danger-soft' : 'secondary'} small`}
+                            onClick={() => handleToggleActive(category)}
+                            disabled={busyId === category.id}
+                          >
+                            {busyId === category.id
+                              ? 'Updating…'
+                              : category.active
+                                ? 'Deactivate'
+                                : 'Activate'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -322,7 +354,7 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
               <div>
                 <h3 id="cat-modal-title">{editingId ? 'Edit Category' : 'New Category'}</h3>
                 <p className="modal-subtitle">
-                  {editingId ? 'Update category code, name, or description.' : 'Add a new component family.'}
+                  {editingId ? 'Update category code, name, or description.' : 'Register a new component family code and title.'}
                 </p>
               </div>
               <button

@@ -5,13 +5,22 @@ import {
   recordStockReceipt,
   recordStockReturn,
 } from '../api.js';
-import { CloseIcon } from './Icons.jsx';
+import {
+  ArrowDownLeftIcon,
+  ArrowUpRightIcon,
+  CloseIcon,
+  EyeIcon,
+  EyeOffIcon,
+  LockIcon,
+  RotateCcwIcon,
+  SlidersIcon,
+} from './Icons.jsx';
 
 const MOVEMENT_TYPES = [
-  { value: 'RECEIPT', label: 'Receipt (+)' },
-  { value: 'ISSUE', label: 'Issue (-)' },
-  { value: 'RETURN', label: 'Return (+)' },
-  { value: 'ADJUSTMENT', label: 'Adjustment (+/-)' },
+  { value: 'RECEIPT', label: 'Receipt (+)', hint: 'Incoming stock', Icon: ArrowDownLeftIcon },
+  { value: 'ISSUE', label: 'Issue (-)', hint: 'Consume from bin', Icon: ArrowUpRightIcon },
+  { value: 'RETURN', label: 'Return (+)', hint: 'Unused spares', Icon: RotateCcwIcon },
+  { value: 'ADJUSTMENT', label: 'Adjustment', hint: 'Cycle count (+/-)', Icon: SlidersIcon },
 ];
 
 export default function StockMovementModal({
@@ -35,11 +44,13 @@ export default function StockMovementModal({
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [reason, setReason] = useState('');
   const [operatorToken, setOperatorToken] = useState('');
+  const [showToken, setShowToken] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setOperatorToken('');
+    setShowToken(false);
     if (!open) return;
     setMovementType('RECEIPT');
     setComponentId(initialComponent?.id || selectableComponents[0]?.id || '');
@@ -220,20 +231,27 @@ export default function StockMovementModal({
               </div>
             )}
 
-            <div className="segmented" role="group" aria-label="Stock movement type">
-              {MOVEMENT_TYPES.map(option => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={movementType === option.value ? 'is-selected' : ''}
-                  onClick={() => {
-                    setMovementType(option.value);
-                    setError('');
-                  }}
-                >
-                  {option.label}
-                </button>
-              ))}
+            <div>
+              <h4 className="form-section-title">Movement Type</h4>
+              <div className="type-selector-grid" role="group" aria-label="Stock movement type">
+                {MOVEMENT_TYPES.map(({ value, label, hint, Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`type-option-card ${movementType === value ? 'is-selected' : ''}`}
+                    onClick={() => {
+                      setMovementType(value);
+                      setError('');
+                    }}
+                  >
+                    <span className="type-option-title">
+                      <Icon />
+                      <span>{label}</span>
+                    </span>
+                    <span className="type-option-hint">{hint}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="form-grid">
@@ -259,17 +277,24 @@ export default function StockMovementModal({
 
             {selectedComponent && (
               <div className="component-summary-banner">
-                <span>
-                  Current stock: <strong>{currentStock} {unit}</strong>
-                </span>
-                <span>
-                  Min threshold: <strong>{reorderThreshold} {unit}</strong>
-                </span>
-                {projectedBalance !== null && (
-                  <span className={isOverIssue ? 'projected-bad' : willBeLowStock ? 'projected-warn' : 'projected-ok'}>
-                    Projected: <strong>{currentStock} → {projectedBalance} {unit}</strong>
+                <div className="summary-metric">
+                  <span className="summary-metric-label">Current Stock</span>
+                  <span className="summary-metric-val">{currentStock} {unit}</span>
+                </div>
+                <div className="summary-metric">
+                  <span className="summary-metric-label">Min Threshold</span>
+                  <span className="summary-metric-val">{reorderThreshold} {unit}</span>
+                </div>
+                <div className="summary-metric">
+                  <span className="summary-metric-label">Projected Balance</span>
+                  <span
+                    className={`summary-metric-val ${
+                      isOverIssue ? 'projected-bad' : willBeLowStock ? 'projected-warn' : 'projected-ok'
+                    }`}
+                  >
+                    {projectedBalance !== null ? `${currentStock} → ${projectedBalance} ${unit}` : '—'}
                   </span>
-                )}
+                </div>
               </div>
             )}
 
@@ -373,18 +398,32 @@ export default function StockMovementModal({
 
             <div className="spec-section">
               <div className="spec-header">
-                <span>Local operator credentials</span>
+                <span className="spec-header-title">
+                  <LockIcon />
+                  <span>Local operator credentials</span>
+                </span>
               </div>
               <div className="form-grid">
-                <label>
+                <label className="full-span">
                   <span>Local stock operator token</span>
-                  <input
-                    type="password"
-                    maxLength={64}
-                    autoComplete="off"
-                    value={operatorToken}
-                    onChange={event => setOperatorToken(event.target.value)}
-                  />
+                  <div className="token-input-wrap">
+                    <input
+                      type={showToken ? 'text' : 'password'}
+                      maxLength={64}
+                      autoComplete="off"
+                      value={operatorToken}
+                      onChange={event => setOperatorToken(event.target.value)}
+                      placeholder="64-character hex operator token from .env"
+                    />
+                    <button
+                      type="button"
+                      className="token-toggle-btn"
+                      onClick={() => setShowToken(prev => !prev)}
+                      aria-label={showToken ? 'Hide operator token' : 'Show operator token'}
+                    >
+                      {showToken ? <EyeOffIcon /> : <EyeIcon />}
+                    </button>
+                  </div>
                 </label>
               </div>
             </div>
