@@ -72,7 +72,7 @@ Each member owns the Spring Boot APIs, React screens, tests, and documentation f
 
 - Java 21 + Spring Boot 3.5.7 application with a health endpoint.
 - Local MongoDB 8.0 with an `electrostock` database and a dedicated application user.
-- React 19 + Vite 7 landing page showing backend connectivity.
+- React 19 + TypeScript + Vite 7 workspace showing backend connectivity, component/category catalogs, stock ledger, and inventory dashboard.
 - Project-local Maven launchers and npm lockfile.
 - Git ignore/formatting rules, setup documentation, and GitHub Actions builds.
 - Team ownership and meeting-log template.

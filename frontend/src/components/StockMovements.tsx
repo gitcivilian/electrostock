@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
-import { exportMovementsCsv, listStockMovements, reconcileComponentStock } from '../api.js';
-import BatchStockModal from './BatchStockModal.jsx';
+import { exportMovementsCsv, listStockMovements, reconcileComponentStock } from '../api';
+import type {
+  ComponentItem,
+  StockMovement,
+  StockMovementType,
+  StockReconciliation,
+} from '../types';
+import BatchStockModal from './BatchStockModal';
 import {
   AlertTriangleIcon,
   CloseIcon,
@@ -9,10 +15,10 @@ import {
   SearchIcon,
   ShieldCheckIcon,
   SwapIcon,
-} from './Icons.jsx';
-import StockMovementModal from './StockMovementModal.jsx';
+} from './Icons';
+import StockMovementModal from './StockMovementModal';
 
-const TYPE_FILTERS = [
+const TYPE_FILTERS: Array<{ value: '' | StockMovementType; label: string }> = [
   { value: '', label: 'All' },
   { value: 'RECEIPT', label: 'Receipt' },
   { value: 'ISSUE', label: 'Issue' },
@@ -20,7 +26,15 @@ const TYPE_FILTERS = [
   { value: 'ADJUSTMENT', label: 'Adjustment' },
 ];
 
-function formatTimestamp(isoString) {
+export interface StockMovementsProps {
+  components: ComponentItem[];
+  componentId?: string;
+  onComponentIdChange?: (nextValue: string) => void;
+  onStockChanged: () => Promise<void> | void;
+  onSwitchToComponents: () => void;
+}
+
+function formatTimestamp(isoString: string | null | undefined): string {
   if (!isoString) return '—';
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return isoString;
@@ -33,7 +47,7 @@ function formatTimestamp(isoString) {
   });
 }
 
-function toBoundaryIso(dateStr, endOfDay) {
+function toBoundaryIso(dateStr: string, endOfDay: boolean): string {
   if (!dateStr) return '';
   const [year, month, day] = dateStr.split('-').map(Number);
   if (!year || !month || !day) return '';
@@ -43,7 +57,7 @@ function toBoundaryIso(dateStr, endOfDay) {
   return date.toISOString();
 }
 
-function actorInitials(name) {
+function actorInitials(name: string | null | undefined): string {
   const clean = (name || 'S').trim();
   return clean.slice(0, 2).toUpperCase();
 }
@@ -54,28 +68,28 @@ export default function StockMovements({
   onComponentIdChange,
   onStockChanged,
   onSwitchToComponents,
-}) {
-  const [movements, setMovements] = useState([]);
-  const [reconciliation, setReconciliation] = useState(null);
-  const [search, setSearch] = useState('');
-  const [localComponentFilter, setLocalComponentFilter] = useState(componentId);
-  const [typeFilter, setTypeFilter] = useState('');
-  const [userFilter, setUserFilter] = useState('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [batchModalOpen, setBatchModalOpen] = useState(false);
-  const [selectedMovement, setSelectedMovement] = useState(null);
-  const [exporting, setExporting] = useState(false);
+}: StockMovementsProps) {
+  const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [reconciliation, setReconciliation] = useState<StockReconciliation | null>(null);
+  const [search, setSearch] = useState<string>('');
+  const [localComponentFilter, setLocalComponentFilter] = useState<string>(componentId);
+  const [typeFilter, setTypeFilter] = useState<'' | StockMovementType>('');
+  const [userFilter, setUserFilter] = useState<string>('');
+  const [fromDate, setFromDate] = useState<string>('');
+  const [toDate, setToDate] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string>('');
+  const [notice, setNotice] = useState<string>('');
+  const [modalOpen, setModalOpen] = useState<boolean>(false);
+  const [batchModalOpen, setBatchModalOpen] = useState<boolean>(false);
+  const [selectedMovement, setSelectedMovement] = useState<StockMovement | null>(null);
+  const [exporting, setExporting] = useState<boolean>(false);
 
   const activeComponents = components.filter(component => component.active);
   const componentFilter = onComponentIdChange ? componentId : localComponentFilter;
   const selectedComponentObj = components.find(component => component.id === componentFilter) || null;
 
-  function updateComponentFilter(nextValue) {
+  function updateComponentFilter(nextValue: string) {
     if (onComponentIdChange) {
       onComponentIdChange(nextValue);
     } else {
@@ -91,7 +105,7 @@ export default function StockMovements({
     currentFrom = fromDate,
     currentTo = toDate
   ) {
-    if (currentFrom && currentTo && currentFrom > currentTo) {
+    if (currentFrom && currentTo && currentFrom > toDate) {
       setError('"From" date cannot be after "To" date.');
       setLoading(false);
       return;
@@ -114,7 +128,7 @@ export default function StockMovements({
       setMovements(data);
       setReconciliation(reconcileData);
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to load stock movements.');
     } finally {
       setLoading(false);
     }
@@ -129,7 +143,7 @@ export default function StockMovements({
 
   useEffect(() => {
     if (!selectedMovement) return undefined;
-    function onKeyDown(event) {
+    function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setSelectedMovement(null);
       }
@@ -138,7 +152,7 @@ export default function StockMovements({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedMovement]);
 
-  async function handleMovementRecorded(movement) {
+  async function handleMovementRecorded(movement: StockMovement) {
     setNotice(
       `Recorded ${movement.movementType} (${movement.quantityDelta > 0 ? `+${movement.quantityDelta}` : movement.quantityDelta} ${movement.unit || 'pcs'}) for ${movement.partNumber}. Balance: ${movement.balanceBefore} → ${movement.balanceAfter}.`
     );
@@ -146,7 +160,7 @@ export default function StockMovements({
     await onStockChanged();
   }
 
-  async function handleBatchRecorded(results) {
+  async function handleBatchRecorded(results: StockMovement[]) {
     setNotice(
       `Committed atomic batch of ${results.length} ${results[0]?.movementType || ''} movement(s) in a single transaction.`
     );
@@ -181,7 +195,7 @@ export default function StockMovements({
       });
       setNotice('Exported filtered stock movements CSV report.');
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to export CSV.');
     } finally {
       setExporting(false);
     }

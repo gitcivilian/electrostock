@@ -1,4 +1,8 @@
-export function ChipIcon({ size = 18 }) {
+export interface IconProps {
+  size?: number;
+}
+
+export function ChipIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="6" y="6" width="12" height="12" rx="2.2" />
@@ -8,7 +12,7 @@ export function ChipIcon({ size = 18 }) {
   );
 }
 
-export function LayersIcon({ size = 18 }) {
+export function LayersIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <polygon points="12 2 2 7 12 12 22 7 12 2" />
@@ -18,7 +22,7 @@ export function LayersIcon({ size = 18 }) {
   );
 }
 
-export function ArchiveIcon({ size = 18 }) {
+export function ArchiveIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="4" width="18" height="4" rx="1" />
@@ -28,7 +32,7 @@ export function ArchiveIcon({ size = 18 }) {
   );
 }
 
-export function SearchIcon({ size = 16 }) {
+export function SearchIcon({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="11" cy="11" r="7" />
@@ -37,7 +41,7 @@ export function SearchIcon({ size = 16 }) {
   );
 }
 
-export function PinIcon({ size = 13 }) {
+export function PinIcon({ size = 13 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
@@ -46,7 +50,7 @@ export function PinIcon({ size = 13 }) {
   );
 }
 
-export function RefreshIcon({ size = 15 }) {
+export function RefreshIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -57,7 +61,7 @@ export function RefreshIcon({ size = 15 }) {
   );
 }
 
-export function PlusIcon({ size = 15 }) {
+export function PlusIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 5v14M5 12h14" />
@@ -65,7 +69,7 @@ export function PlusIcon({ size = 15 }) {
   );
 }
 
-export function CloseIcon({ size = 16 }) {
+export function CloseIcon({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M18 6 6 18M6 6l12 12" />
@@ -73,7 +77,7 @@ export function CloseIcon({ size = 16 }) {
   );
 }
 
-export function SwapIcon({ size = 16 }) {
+export function SwapIcon({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M7 16V4m0 0-4 4m4-4 4 4" />
@@ -82,7 +86,7 @@ export function SwapIcon({ size = 16 }) {
   );
 }
 
-export function AlertTriangleIcon({ size = 18 }) {
+export function AlertTriangleIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m10.29 3.86-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.71-3l-8-14a2 2 0 0 0-3.42 0Z" />
@@ -92,7 +96,7 @@ export function AlertTriangleIcon({ size = 18 }) {
   );
 }
 
-export function DownloadIcon({ size = 15 }) {
+export function DownloadIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -102,7 +106,7 @@ export function DownloadIcon({ size = 15 }) {
   );
 }
 
-export function DashboardIcon({ size = 17 }) {
+export function DashboardIcon({ size = 17 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="3" width="7" height="9" rx="1.5" />
@@ -113,7 +117,7 @@ export function DashboardIcon({ size = 17 }) {
   );
 }
 
-export function SunIcon({ size = 16 }) {
+export function SunIcon({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="4" />
@@ -122,7 +126,7 @@ export function SunIcon({ size = 16 }) {
   );
 }
 
-export function MoonIcon({ size = 16 }) {
+export function MoonIcon({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
@@ -130,7 +134,7 @@ export function MoonIcon({ size = 16 }) {
   );
 }
 
-export function BoxIcon({ size = 18 }) {
+export function BoxIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
@@ -140,7 +144,7 @@ export function BoxIcon({ size = 18 }) {
   );
 }
 
-export function ShieldCheckIcon({ size = 17 }) {
+export function ShieldCheckIcon({ size = 17 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
@@ -149,7 +153,7 @@ export function ShieldCheckIcon({ size = 17 }) {
   );
 }
 
-export function ActivityIcon({ size = 18 }) {
+export function ActivityIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />
@@ -157,7 +161,7 @@ export function ActivityIcon({ size = 18 }) {
   );
 }
 
-export function GridIcon({ size = 15 }) {
+export function GridIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -168,7 +172,7 @@ export function GridIcon({ size = 15 }) {
   );
 }
 
-export function ListIcon({ size = 15 }) {
+export function ListIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <line x1="8" y1="6" x2="21" y2="6" />
@@ -181,7 +185,7 @@ export function ListIcon({ size = 15 }) {
   );
 }
 
-export function ArrowDownLeftIcon({ size = 15 }) {
+export function ArrowDownLeftIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M17 7 7 17" />
@@ -190,7 +194,7 @@ export function ArrowDownLeftIcon({ size = 15 }) {
   );
 }
 
-export function ArrowUpRightIcon({ size = 15 }) {
+export function ArrowUpRightIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M7 17 17 7" />
@@ -199,7 +203,7 @@ export function ArrowUpRightIcon({ size = 15 }) {
   );
 }
 
-export function RotateCcwIcon({ size = 15 }) {
+export function RotateCcwIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -208,7 +212,7 @@ export function RotateCcwIcon({ size = 15 }) {
   );
 }
 
-export function SlidersIcon({ size = 15 }) {
+export function SlidersIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <line x1="4" y1="21" x2="4" y2="14" />
@@ -224,7 +228,7 @@ export function SlidersIcon({ size = 15 }) {
   );
 }
 
-export function EditIcon({ size = 14 }) {
+export function EditIcon({ size = 14 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 20h9" />
@@ -233,7 +237,7 @@ export function EditIcon({ size = 14 }) {
   );
 }
 
-export function HistoryIcon({ size = 14 }) {
+export function HistoryIcon({ size = 14 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -243,7 +247,7 @@ export function HistoryIcon({ size = 14 }) {
   );
 }
 
-export function LockIcon({ size = 15 }) {
+export function LockIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
@@ -252,7 +256,7 @@ export function LockIcon({ size = 15 }) {
   );
 }
 
-export function EyeIcon({ size = 15 }) {
+export function EyeIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
@@ -261,7 +265,7 @@ export function EyeIcon({ size = 15 }) {
   );
 }
 
-export function EyeOffIcon({ size = 15 }) {
+export function EyeOffIcon({ size = 15 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
