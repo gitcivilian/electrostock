@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { listCategories, listComponents, request } from './api.js';
-import CategoryCatalog from './components/CategoryCatalog.jsx';
-import ComponentCatalog from './components/ComponentCatalog.jsx';
+import { listCategories, listComponents, request } from './api';
+import CategoryCatalog from './components/CategoryCatalog';
+import ComponentCatalog from './components/ComponentCatalog';
 import {
   AlertTriangleIcon,
   ArchiveIcon,
@@ -11,50 +11,55 @@ import {
   MoonIcon,
   PlusIcon,
   RefreshIcon,
-  ShieldCheckIcon,
   SunIcon,
   SwapIcon,
-} from './components/Icons.jsx';
-import InventoryDashboard from './components/InventoryDashboard.jsx';
-import StockMovementModal from './components/StockMovementModal.jsx';
-import StockMovements from './components/StockMovements.jsx';
+} from './components/Icons';
+import InventoryDashboard from './components/InventoryDashboard';
+import StockMovementModal from './components/StockMovementModal';
+import StockMovements from './components/StockMovements';
+import type { Category, ComponentItem, HealthResponse } from './types';
 
-const PAGE_META = {
+type WorkspaceTab = 'dashboard' | 'components' | 'categories' | 'movements';
+type ThemeMode = 'light' | 'dark';
+type HealthStatus = 'checking' | 'connected' | 'unavailable';
+
+const PAGE_META: Record<WorkspaceTab, { eyebrow: string; title: string }> = {
   dashboard: {
-    eyebrow: 'Operations Overview',
-    title: 'Executive Inventory Dashboard',
+    eyebrow: 'Overview',
+    title: 'Inventory Dashboard',
   },
   components: {
-    eyebrow: 'Catalog Registry',
-    title: 'Electronic Components & Specs',
+    eyebrow: 'Catalog',
+    title: 'Electronic Components',
   },
   categories: {
-    eyebrow: 'Catalog Taxonomy',
+    eyebrow: 'Catalog',
     title: 'Component Categories',
   },
   movements: {
-    eyebrow: 'Immutable Ledger',
-    title: 'Stock Movements & Audit Trail',
+    eyebrow: 'Audit Trail',
+    title: 'Stock Movements',
   },
 };
 
 export default function App() {
-  const [theme, setTheme] = useState(() => {
+  const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
-      return localStorage.getItem('electrostock-theme') || 'light';
+      const saved = localStorage.getItem('electrostock-theme');
+      return saved === 'dark' ? 'dark' : 'light';
     } catch {
       return 'light';
     }
   });
-  const [healthStatus, setHealthStatus] = useState('checking');
-  const [revision, setRevision] = useState(0);
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [movementComponentId, setMovementComponentId] = useState('');
-  const [catalogLowStockOnly, setCatalogLowStockOnly] = useState(false);
-  const [categories, setCategories] = useState([]);
-  const [allComponents, setAllComponents] = useState([]);
-  const [catalogVersion, setCatalogVersion] = useState(0);
-  const [quickStockOpen, setQuickStockOpen] = useState(false);
+  const [healthStatus, setHealthStatus] = useState<HealthStatus>('checking');
+  const [revision, setRevision] = useState<number>(0);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard');
+  const [movementComponentId, setMovementComponentId] = useState<string>('');
+  const [catalogLowStockOnly, setCatalogLowStockOnly] = useState<boolean>(false);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [allComponents, setAllComponents] = useState<ComponentItem[]>([]);
+  const [catalogVersion, setCatalogVersion] = useState<number>(0);
+  const [quickStockOpen, setQuickStockOpen] = useState<boolean>(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -81,7 +86,7 @@ export default function App() {
   useEffect(() => {
     const controller = new AbortController();
     setHealthStatus('checking');
-    request('/actuator/health', { signal: controller.signal })
+    request<HealthResponse>('/actuator/health', { signal: controller.signal })
       .then(body => {
         const up = body?.status === 'UP';
         setHealthStatus(up ? 'connected' : 'unavailable');
@@ -118,21 +123,7 @@ export default function App() {
   ).length;
   const activeSelectableCount = allComponents.filter(component => component.active).length;
 
-  const healthyPartsCount = Math.max(0, activeComponentCount - lowStockCount);
-  const healthyRatio = activeComponentCount > 0
-    ? Math.round((healthyPartsCount / activeComponentCount) * 100)
-    : 100;
-  const activePartRatio = totalComponentCount > 0
-    ? Math.round((activeComponentCount / totalComponentCount) * 100)
-    : 0;
-  const activeCatRatio = categories.length > 0
-    ? Math.round((activeCategoryCount / categories.length) * 100)
-    : 0;
-  const alertRatio = activeComponentCount > 0
-    ? Math.min(100, Math.round((lowStockCount / activeComponentCount) * 100))
-    : 0;
-
-  const currentMeta = PAGE_META[activeTab] || PAGE_META.dashboard;
+  const currentMeta = PAGE_META[activeTab];
 
   return (
     <div className="app-layout">
@@ -144,12 +135,12 @@ export default function App() {
             </div>
             <div>
               <h1 className="brand-title">ElectroStock</h1>
-              <p className="brand-subtitle">Inventory &amp; Ledger Control</p>
+              <p className="brand-subtitle">Electronics Inventory</p>
             </div>
           </div>
 
           <div>
-            <div className="sidebar-section-label">Workspace</div>
+            <div className="sidebar-section-label">Menu</div>
             <nav className="sidebar-nav" aria-label="Workspace sections">
               <button
                 type="button"
@@ -206,22 +197,6 @@ export default function App() {
             </nav>
           </div>
         </div>
-
-        <div className="sidebar-bottom">
-          <div className="sidebar-status-card">
-            <div className="sidebar-status-top">
-              <span className="sidebar-status-label">Stock Health Index</span>
-              <ShieldCheckIcon size={15} />
-            </div>
-            <div className="sidebar-health-bar" aria-hidden="true">
-              <div className="sidebar-health-fill" style={{ width: `${healthyRatio}%` }} />
-            </div>
-            <div className="sidebar-status-caption">
-              <span>{healthyRatio}% above min</span>
-              <span>{healthyPartsCount}/{activeComponentCount} parts</span>
-            </div>
-          </div>
-        </div>
       </aside>
 
       <div className="main-stage">
@@ -244,7 +219,7 @@ export default function App() {
                 }
               >
                 <PlusIcon />
-                <span>Quick Stock</span>
+                <span>Record Stock</span>
               </button>
 
               <div className="health-pill-group">
@@ -335,12 +310,8 @@ export default function App() {
                   <ChipIcon />
                 </div>
               </div>
-              <div className="kpi-progress" aria-hidden="true">
-                <div className="kpi-progress-bar" style={{ width: `${activePartRatio}%` }} />
-              </div>
               <div className="kpi-meta">
-                <span>{totalComponentCount} total registered</span>
-                <span>{activePartRatio}% active</span>
+                <span>{totalComponentCount} total parts</span>
               </div>
             </article>
 
@@ -361,12 +332,8 @@ export default function App() {
                   <AlertTriangleIcon />
                 </div>
               </div>
-              <div className="kpi-progress" aria-hidden="true">
-                <div className="kpi-progress-bar warn" style={{ width: `${alertRatio}%` }} />
-              </div>
               <div className="kpi-meta">
                 <span>{outOfStockCount} out of stock</span>
-                <span>{lowStockCount === 0 ? 'All healthy' : 'Needs restock'}</span>
               </div>
             </article>
 
@@ -384,31 +351,23 @@ export default function App() {
                   <LayersIcon />
                 </div>
               </div>
-              <div className="kpi-progress" aria-hidden="true">
-                <div className="kpi-progress-bar teal" style={{ width: `${activeCatRatio}%` }} />
-              </div>
               <div className="kpi-meta">
-                <span>{categories.length} component families</span>
-                <span>{activeCatRatio}% active</span>
+                <span>{categories.length} total categories</span>
               </div>
             </article>
 
             <article className="kpi-card kpi-muted">
               <div className="kpi-top">
                 <div>
-                  <div className="kpi-label">Inactive / Archived</div>
+                  <div className="kpi-label">Inactive Records</div>
                   <div className="kpi-value">{inactiveCount}</div>
                 </div>
                 <div className="kpi-icon muted-icon">
                   <ArchiveIcon />
                 </div>
               </div>
-              <div className="kpi-progress" aria-hidden="true">
-                <div className="kpi-progress-bar" style={{ width: inactiveCount > 0 ? '100%' : '0%', opacity: 0.35 }} />
-              </div>
               <div className="kpi-meta">
-                <span>Soft-deactivated records</span>
-                <span>Audit-safe</span>
+                <span>Deactivated for history</span>
               </div>
             </article>
           </section>
@@ -422,10 +381,6 @@ export default function App() {
                 setCatalogLowStockOnly(true);
                 setActiveTab('components');
               }}
-              onViewHistory={componentId => {
-                setMovementComponentId(componentId);
-                setActiveTab('movements');
-              }}
             />
           )}
 
@@ -437,7 +392,7 @@ export default function App() {
               onLowStockOnlyChange={setCatalogLowStockOnly}
               onComponentsChanged={refreshCatalogSummary}
               onSwitchToCategories={() => setActiveTab('categories')}
-              onViewHistory={componentId => {
+              onViewHistory={(componentId: string) => {
                 setMovementComponentId(componentId);
                 setActiveTab('movements');
               }}
@@ -462,7 +417,7 @@ export default function App() {
 
         <footer className="app-footer">
           <span>ElectroStock · Member 2 Inventory, Stock &amp; Reporting Workspace</span>
-          <span>Spring Boot · MongoDB ACID Transactions · Immutable Stock Ledger</span>
+          <span>Spring Boot · MongoDB · Immutable Stock Ledger</span>
         </footer>
       </div>
 

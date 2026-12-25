@@ -1360,7 +1360,32 @@ th {
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
+}
+
+.component-card-stock.stock-box-ok {
+  background: var(--success-soft);
+  border-color: var(--success-border);
+}
+
+.component-card-stock.stock-box-low {
+  background: var(--warning-soft);
+  border-color: var(--warning-border);
+}
+
+.component-card-stock.stock-box-out {
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+}
+
+.component-card-stock .location-pill,
+.component-card-stock .badge-active,
+.component-card-stock .stock-alert-badge {
+  background: var(--surface);
+}
+
+.stock-ok {
+  color: var(--success);
 }
 
 .component-card-stock-row {

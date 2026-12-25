@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import {
   activateComponent,
   createComponent,
@@ -6,7 +6,8 @@ import {
   exportInventoryCsv,
   listComponents,
   updateComponent,
-} from '../api.js';
+} from '../api';
+import type { Category, ComponentItem, RecordStatusFilter } from '../types';
 import {
   AlertTriangleIcon,
   ChipIcon,
@@ -18,18 +19,36 @@ import {
   PlusIcon,
   SearchIcon,
   SwapIcon,
-} from './Icons.jsx';
-import StockMovementModal from './StockMovementModal.jsx';
+} from './Icons';
+import StockMovementModal from './StockMovementModal';
 
 const UNIT_SUGGESTIONS = ['pcs', 'reels', 'tubes', 'trays', 'packs', 'meters', 'kits'];
 
-const STATUS_OPTIONS = [
+const STATUS_OPTIONS: Array<{ value: RecordStatusFilter; label: string }> = [
   { value: 'ALL', label: 'All' },
   { value: 'ACTIVE', label: 'Active' },
   { value: 'INACTIVE', label: 'Inactive' },
 ];
 
-const EMPTY_FORM = {
+interface SpecRow {
+  key: string;
+  value: string;
+}
+
+interface ComponentFormState {
+  partNumber: string;
+  name: string;
+  categoryId: string;
+  manufacturer: string;
+  packageType: string;
+  unit: string;
+  storageLocation: string;
+  reorderThreshold: string;
+  description: string;
+  specs: SpecRow[];
+}
+
+const EMPTY_FORM: ComponentFormState = {
   partNumber: '',
   name: '',
   categoryId: '',
@@ -42,13 +61,13 @@ const EMPTY_FORM = {
   specs: [{ key: '', value: '' }],
 };
 
-function computeStockMeter(current, threshold, lowStock) {
-  if (current <= 0) {
-    return { pct: 4, state: 'is-out' };
-  }
-  const target = Math.max(threshold * 2, 10);
-  const pct = Math.min(100, Math.max(12, Math.round((current / target) * 100)));
-  return { pct, state: lowStock ? 'is-low' : '' };
+export interface ComponentCatalogProps {
+  categories: Category[];
+  lowStockOnly?: boolean;
+  onLowStockOnlyChange?: (nextValue: boolean) => void;
+  onComponentsChanged: () => Promise<void> | void;
+  onSwitchToCategories: () => void;
+  onViewHistory?: (componentId: string) => void;
 }
 
 export default function ComponentCatalog({
@@ -58,28 +77,28 @@ export default function ComponentCatalog({
   onComponentsChanged,
   onSwitchToCategories,
   onViewHistory,
-}) {
-  const [components, setComponents] = useState([]);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [localLowStockOnly, setLocalLowStockOnly] = useState(lowStockOnly);
-  const [exporting, setExporting] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+}: ComponentCatalogProps) {
+  const [components, setComponents] = useState<ComponentItem[]>([]);
+  const [search, setSearch] = useState<string>('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<RecordStatusFilter>('ALL');
+  const [localLowStockOnly, setLocalLowStockOnly] = useState<boolean>(lowStockOnly);
+  const [exporting, setExporting] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string>('');
+  const [notice, setNotice] = useState<string>('');
 
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [submitting, setSubmitting] = useState(false);
-  const [busyId, setBusyId] = useState(null);
-  const [stockTarget, setStockTarget] = useState(null);
+  const [formOpen, setFormOpen] = useState<boolean>(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<ComponentFormState>(EMPTY_FORM);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [stockTarget, setStockTarget] = useState<ComponentItem | null>(null);
 
   const activeCategories = categories.filter(category => category.active);
   const effectiveLowStockOnly = onLowStockOnlyChange ? lowStockOnly : localLowStockOnly;
 
-  function updateLowStockFilter(nextValue) {
+  function updateLowStockFilter(nextValue: boolean) {
     if (onLowStockOnlyChange) {
       onLowStockOnlyChange(nextValue);
     } else {
@@ -104,7 +123,7 @@ export default function ComponentCatalog({
       });
       setComponents(data);
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to load components.');
     } finally {
       setLoading(false);
     }
@@ -119,7 +138,7 @@ export default function ComponentCatalog({
 
   useEffect(() => {
     if (!formOpen) return undefined;
-    function onKeyDown(event) {
+    function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && !submitting) {
         closeForm();
       }
@@ -140,7 +159,7 @@ export default function ComponentCatalog({
     setFormOpen(true);
   }
 
-  function openEditForm(component) {
+  function openEditForm(component: ComponentItem) {
     const specEntries = Object.entries(component.specifications || {});
     setEditingId(component.id);
     setForm({
@@ -169,7 +188,7 @@ export default function ComponentCatalog({
     setError('');
   }
 
-  function updateSpecRow(index, field, value) {
+  function updateSpecRow(index: number, field: keyof SpecRow, value: string) {
     setForm(prev => ({
       ...prev,
       specs: prev.specs.map((row, rowIndex) => (rowIndex === index ? { ...row, [field]: value } : row)),
@@ -183,20 +202,20 @@ export default function ComponentCatalog({
     }));
   }
 
-  function removeSpecRow(index) {
+  function removeSpecRow(index: number) {
     setForm(prev => {
       const next = prev.specs.filter((_, rowIndex) => rowIndex !== index);
       return { ...prev, specs: next.length > 0 ? next : [{ key: '', value: '' }] };
     });
   }
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
     setNotice('');
 
-    const specifications = {};
-    const seenKeys = new Set();
+    const specifications: Record<string, string> = {};
+    const seenKeys = new Set<string>();
     for (const row of form.specs) {
       const key = row.key.trim();
       const value = row.value.trim();
@@ -248,13 +267,13 @@ export default function ComponentCatalog({
       await loadComponents();
       await onComponentsChanged();
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to save component.');
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleToggleActive(component) {
+  async function handleToggleActive(component: ComponentItem) {
     setBusyId(component.id);
     setError('');
     setNotice('');
@@ -269,7 +288,7 @@ export default function ComponentCatalog({
       await loadComponents();
       await onComponentsChanged();
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to update component status.');
     } finally {
       setBusyId(null);
     }
@@ -300,7 +319,7 @@ export default function ComponentCatalog({
       });
       setNotice('Exported filtered inventory CSV report.');
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to export CSV.');
     } finally {
       setExporting(false);
     }
@@ -463,7 +482,6 @@ export default function ComponentCatalog({
               const current = component.currentStock ?? 0;
               const threshold = component.reorderThreshold ?? 0;
               const unit = component.unit || 'pcs';
-              const meter = computeStockMeter(current, threshold, component.lowStock);
 
               return (
                 <article
@@ -510,28 +528,47 @@ export default function ComponentCatalog({
                   </div>
 
                   <div>
-                    <div className="component-card-stock">
+                    <div
+                      className={`component-card-stock ${
+                        !component.active
+                          ? ''
+                          : current === 0
+                            ? 'stock-box-out'
+                            : component.lowStock
+                              ? 'stock-box-low'
+                              : 'stock-box-ok'
+                      }`}
+                    >
                       <div className="component-card-stock-row">
-                        <span className={`stock-balance ${current === 0 ? 'stock-zero' : component.lowStock ? 'stock-low' : ''}`}>
+                        <span
+                          className={`stock-balance ${
+                            !component.active
+                              ? ''
+                              : current === 0
+                                ? 'stock-zero'
+                                : component.lowStock
+                                  ? 'stock-low'
+                                  : 'stock-ok'
+                          }`}
+                        >
                           {current.toLocaleString()} {unit}
                         </span>
-                        {component.lowStock ? (
+                        {!component.active ? (
+                          <span className="badge badge-inactive">Archived</span>
+                        ) : component.lowStock ? (
                           <span className={`stock-alert-badge ${current === 0 ? 'is-out' : 'is-low'}`}>
                             {current === 0 ? 'Out of stock' : 'Low stock'}
                           </span>
                         ) : (
-                          <span className="count-text">Min {threshold} {unit}</span>
+                          <span className="badge badge-active">In stock</span>
                         )}
-                      </div>
-                      <div className="stock-meter" aria-hidden="true">
-                        <div className={`stock-meter-fill ${meter.state}`} style={{ width: `${meter.pct}%` }} />
                       </div>
                       <div className="component-card-stock-row">
                         <span className="location-pill">
                           <PinIcon />
                           <span>{component.storageLocation || '—'}</span>
                         </span>
-                        <span className="count-text">Min: {threshold}</span>
+                        <span className="count-text">Min: {threshold} {unit}</span>
                       </div>
                     </div>
 

@@ -1,38 +1,43 @@
-import { useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import {
   activateCategory,
   createCategory,
   deactivateCategory,
   listCategories,
   updateCategory,
-} from '../api.js';
-import { CloseIcon, EditIcon, LayersIcon, PlusIcon, SearchIcon } from './Icons.jsx';
+} from '../api';
+import type { Category, CategoryPayload, RecordStatusFilter } from '../types';
+import { CloseIcon, EditIcon, LayersIcon, PlusIcon, SearchIcon } from './Icons';
 
-const EMPTY_FORM = {
+const EMPTY_FORM: CategoryPayload = {
   code: '',
   name: '',
   description: '',
 };
 
-const STATUS_OPTIONS = [
+const STATUS_OPTIONS: Array<{ value: RecordStatusFilter; label: string }> = [
   { value: 'ALL', label: 'All' },
   { value: 'ACTIVE', label: 'Active' },
   { value: 'INACTIVE', label: 'Inactive' },
 ];
 
-export default function CategoryCatalog({ onCategoriesChanged }) {
-  const [categories, setCategories] = useState([]);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+export interface CategoryCatalogProps {
+  onCategoriesChanged: () => Promise<void> | void;
+}
 
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [submitting, setSubmitting] = useState(false);
-  const [busyId, setBusyId] = useState(null);
+export default function CategoryCatalog({ onCategoriesChanged }: CategoryCatalogProps) {
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [search, setSearch] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<RecordStatusFilter>('ALL');
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string>('');
+  const [notice, setNotice] = useState<string>('');
+
+  const [formOpen, setFormOpen] = useState<boolean>(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<CategoryPayload>(EMPTY_FORM);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   async function loadCategories(currentSearch = search, currentStatus = statusFilter) {
     setLoading(true);
@@ -41,7 +46,7 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
       const data = await listCategories({ search: currentSearch, status: currentStatus });
       setCategories(data);
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to load categories.');
     } finally {
       setLoading(false);
     }
@@ -56,7 +61,7 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
 
   useEffect(() => {
     if (!formOpen) return undefined;
-    function onKeyDown(event) {
+    function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && !submitting) {
         closeForm();
       }
@@ -73,7 +78,7 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
     setFormOpen(true);
   }
 
-  function openEditForm(category) {
+  function openEditForm(category: Category) {
     setEditingId(category.id);
     setForm({
       code: category.code,
@@ -92,13 +97,13 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
     setError('');
   }
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
     setError('');
     setNotice('');
 
-    const payload = {
+    const payload: CategoryPayload = {
       code: form.code.trim().toUpperCase(),
       name: form.name.trim(),
       description: form.description.trim(),
@@ -116,13 +121,13 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
       await loadCategories();
       await onCategoriesChanged();
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to save category.');
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleToggleActive(category) {
+  async function handleToggleActive(category: Category) {
     setBusyId(category.id);
     setError('');
     setNotice('');
@@ -137,14 +142,13 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
       await loadCategories();
       await onCategoriesChanged();
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to update category status.');
     } finally {
       setBusyId(null);
     }
   }
 
   const hasFilters = Boolean(search.trim()) || statusFilter !== 'ALL';
-  const maxParts = Math.max(1, ...categories.map(c => c.componentCount || 0));
 
   return (
     <section className="panel" aria-labelledby="categories-heading">
@@ -280,27 +284,20 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
                 </tr>
               </thead>
               <tbody>
-                {categories.map(category => {
-                  const densityPct = Math.round(((category.componentCount || 0) / maxParts) * 100);
-                  return (
-                    <tr key={category.id} className={!category.active ? 'row-inactive' : ''}>
-                      <td>
-                        <span className="code-pill">{category.code}</span>
-                      </td>
-                      <td>
-                        <div className="primary-cell">{category.name}</div>
-                        {category.description && <div className="sub-cell">{category.description}</div>}
-                      </td>
-                      <td>
-                        <span className="count-text">
-                          <strong>{category.activeComponentCount}</strong> active / {category.componentCount} total
-                        </span>
-                        <div className="share-bar-wrap">
-                          <div className="share-bar" aria-hidden="true">
-                            <div className="share-bar-fill" style={{ width: `${densityPct}%` }} />
-                          </div>
-                        </div>
-                      </td>
+                {categories.map(category => (
+                  <tr key={category.id} className={!category.active ? 'row-inactive' : ''}>
+                    <td>
+                      <span className="code-pill">{category.code}</span>
+                    </td>
+                    <td>
+                      <div className="primary-cell">{category.name}</div>
+                      {category.description && <div className="sub-cell">{category.description}</div>}
+                    </td>
+                    <td>
+                      <span className="count-text">
+                        <strong>{category.activeComponentCount}</strong> active / {category.componentCount} total
+                      </span>
+                    </td>
                       <td>
                         <span className={`badge ${category.active ? 'badge-active' : 'badge-inactive'}`}>
                           {category.active ? 'Active' : 'Inactive'}
@@ -332,8 +329,7 @@ export default function CategoryCatalog({ onCategoriesChanged }) {
                         </div>
                       </td>
                     </tr>
-                  );
-                })}
+                  ))}
               </tbody>
             </table>
           </div>

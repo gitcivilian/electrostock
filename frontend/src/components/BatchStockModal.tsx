@@ -1,33 +1,62 @@
-import { useEffect, useState } from 'react';
-import { recordBatchStockMovement } from '../api.js';
+import { type ComponentType, type FormEvent, useEffect, useState } from 'react';
+import { recordBatchStockMovement } from '../api';
+import type {
+  BatchMovementType,
+  BatchStockItemPayload,
+  ComponentItem,
+  StockMovement,
+} from '../types';
 import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
   CloseIcon,
   EyeIcon,
   EyeOffIcon,
+  type IconProps,
   LockIcon,
   PlusIcon,
   RotateCcwIcon,
-} from './Icons.jsx';
+} from './Icons';
 
-const BATCH_TYPES = [
+const BATCH_TYPES: Array<{
+  value: BatchMovementType;
+  label: string;
+  hint: string;
+  Icon: ComponentType<IconProps>;
+}> = [
   { value: 'ISSUE', label: 'Batch Issue (-)', hint: 'Multi-part kit issue', Icon: ArrowUpRightIcon },
   { value: 'RECEIPT', label: 'Batch Receipt (+)', hint: 'Multi-line delivery', Icon: ArrowDownLeftIcon },
   { value: 'RETURN', label: 'Batch Return (+)', hint: 'Return unused parts', Icon: RotateCcwIcon },
 ];
 
-export default function BatchStockModal({ open, components = [], onClose, onRecorded }) {
+interface BatchFormItem {
+  componentId: string;
+  quantity: string;
+}
+
+export interface BatchStockModalProps {
+  open: boolean;
+  components?: ComponentItem[];
+  onClose: () => void;
+  onRecorded: (results: StockMovement[]) => Promise<void> | void;
+}
+
+export default function BatchStockModal({
+  open,
+  components = [],
+  onClose,
+  onRecorded,
+}: BatchStockModalProps) {
   const activeComponents = components.filter(component => component.active);
 
-  const [movementType, setMovementType] = useState('ISSUE');
-  const [referenceNumber, setReferenceNumber] = useState('');
-  const [reason, setReason] = useState('');
-  const [items, setItems] = useState([{ componentId: '', quantity: '1' }]);
-  const [operatorToken, setOperatorToken] = useState('');
-  const [showToken, setShowToken] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [movementType, setMovementType] = useState<BatchMovementType>('ISSUE');
+  const [referenceNumber, setReferenceNumber] = useState<string>('');
+  const [reason, setReason] = useState<string>('');
+  const [items, setItems] = useState<BatchFormItem[]>([{ componentId: '', quantity: '1' }]);
+  const [operatorToken, setOperatorToken] = useState<string>('');
+  const [showToken, setShowToken] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [error, setError] = useState<string>('');
 
   useEffect(() => {
     setOperatorToken('');
@@ -52,7 +81,7 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
 
   useEffect(() => {
     if (!open) return undefined;
-    function onKeyDown(event) {
+    function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && !submitting) {
         onClose();
       }
@@ -65,7 +94,7 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
     return null;
   }
 
-  function updateLine(index, field, value) {
+  function updateLine(index: number, field: keyof BatchFormItem, value: string) {
     setItems(prev => prev.map((row, rowIndex) => (rowIndex === index ? { ...row, [field]: value } : row)));
   }
 
@@ -75,27 +104,27 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
     setItems(prev => [...prev, { componentId: nextAvailable?.id || '', quantity: '1' }]);
   }
 
-  function removeLine(index) {
+  function removeLine(index: number) {
     setItems(prev => {
       const next = prev.filter((_, rowIndex) => rowIndex !== index);
       return next.length > 0 ? next : [{ componentId: activeComponents[0]?.id || '', quantity: '1' }];
     });
   }
 
-  const componentsById = new Map(activeComponents.map(c => [c.id, c]));
+  const componentsById = new Map<string, ComponentItem>(activeComponents.map(c => [c.id, c]));
   const hasOverIssueLine = items.some(row => {
     if (movementType !== 'ISSUE') return false;
     const comp = componentsById.get(row.componentId);
     const qty = Number.parseInt(row.quantity, 10);
-    return comp && !Number.isNaN(qty) && qty > (comp.currentStock ?? 0);
+    return Boolean(comp && !Number.isNaN(qty) && qty > (comp.currentStock ?? 0));
   });
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
 
-    const seenIds = new Set();
-    const normalizedItems = [];
+    const seenIds = new Set<string>();
+    const normalizedItems: BatchStockItemPayload[] = [];
     for (const row of items) {
       if (!row.componentId) {
         setError('Every batch line must select an active component.');
@@ -133,7 +162,7 @@ export default function BatchStockModal({ open, components = [], onClose, onReco
       await onRecorded(results);
       onClose();
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to execute batch movement.');
     } finally {
       setSubmitting(false);
     }

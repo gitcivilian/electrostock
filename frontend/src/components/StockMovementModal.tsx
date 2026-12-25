@@ -1,27 +1,47 @@
-import { useEffect, useState } from 'react';
+import { type ComponentType, type FormEvent, useEffect, useState } from 'react';
 import {
   recordStockAdjustment,
   recordStockIssue,
   recordStockReceipt,
   recordStockReturn,
-} from '../api.js';
+} from '../api';
+import type {
+  ComponentItem,
+  SelectableStockComponent,
+  StockMovement,
+  StockMovementType,
+} from '../types';
 import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
   CloseIcon,
   EyeIcon,
   EyeOffIcon,
+  type IconProps,
   LockIcon,
   RotateCcwIcon,
   SlidersIcon,
-} from './Icons.jsx';
+} from './Icons';
 
-const MOVEMENT_TYPES = [
+const MOVEMENT_TYPES: Array<{
+  value: StockMovementType;
+  label: string;
+  hint: string;
+  Icon: ComponentType<IconProps>;
+}> = [
   { value: 'RECEIPT', label: 'Receipt (+)', hint: 'Incoming stock', Icon: ArrowDownLeftIcon },
   { value: 'ISSUE', label: 'Issue (-)', hint: 'Consume from bin', Icon: ArrowUpRightIcon },
   { value: 'RETURN', label: 'Return (+)', hint: 'Unused spares', Icon: RotateCcwIcon },
   { value: 'ADJUSTMENT', label: 'Adjustment', hint: 'Cycle count (+/-)', Icon: SlidersIcon },
 ];
+
+export interface StockMovementModalProps {
+  open: boolean;
+  initialComponent?: SelectableStockComponent | null;
+  components?: ComponentItem[];
+  onClose: () => void;
+  onRecorded: (movement: StockMovement) => Promise<void> | void;
+}
 
 export default function StockMovementModal({
   open,
@@ -29,24 +49,24 @@ export default function StockMovementModal({
   components = [],
   onClose,
   onRecorded,
-}) {
+}: StockMovementModalProps) {
   const activeComponents = components.filter(component => component.active);
-  const selectableComponents =
+  const selectableComponents: SelectableStockComponent[] =
     initialComponent && !activeComponents.some(c => c.id === initialComponent.id)
       ? [initialComponent, ...activeComponents]
       : activeComponents;
 
-  const [movementType, setMovementType] = useState('RECEIPT');
-  const [componentId, setComponentId] = useState('');
-  const [quantity, setQuantity] = useState('1');
-  const [quantityDelta, setQuantityDelta] = useState('1');
-  const [referenceNumber, setReferenceNumber] = useState('');
-  const [idempotencyKey, setIdempotencyKey] = useState('');
-  const [reason, setReason] = useState('');
-  const [operatorToken, setOperatorToken] = useState('');
-  const [showToken, setShowToken] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [movementType, setMovementType] = useState<StockMovementType>('RECEIPT');
+  const [componentId, setComponentId] = useState<string>('');
+  const [quantity, setQuantity] = useState<string>('1');
+  const [quantityDelta, setQuantityDelta] = useState<string>('1');
+  const [referenceNumber, setReferenceNumber] = useState<string>('');
+  const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+  const [reason, setReason] = useState<string>('');
+  const [operatorToken, setOperatorToken] = useState<string>('');
+  const [showToken, setShowToken] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [error, setError] = useState<string>('');
 
   useEffect(() => {
     setOperatorToken('');
@@ -70,7 +90,7 @@ export default function StockMovementModal({
 
   useEffect(() => {
     if (!open) return undefined;
-    function onKeyDown(event) {
+    function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && !submitting) {
         onClose();
       }
@@ -106,7 +126,7 @@ export default function StockMovementModal({
     projectedBalance !== null &&
     projectedBalance <= reorderThreshold;
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
 
@@ -114,7 +134,7 @@ export default function StockMovementModal({
       setError('Please select an active component.');
       return;
     }
-    if (isOverIssue) {
+    if (isOverIssue && effectiveDelta !== null) {
       setError(
         `Insufficient stock for ${selectedComponent?.partNumber || 'component'}: available ${currentStock} ${unit}, requested reduction ${Math.abs(effectiveDelta)} ${unit}.`
       );
@@ -132,7 +152,7 @@ export default function StockMovementModal({
 
     setSubmitting(true);
     try {
-      let result;
+      let result: StockMovement;
       if (movementType === 'ADJUSTMENT') {
         if (Number.isNaN(parsedDelta) || parsedDelta === 0) {
           throw new Error('Adjustment quantity delta must be a non-zero whole number (e.g. +5 or -3).');
@@ -189,7 +209,7 @@ export default function StockMovementModal({
       await onRecorded(result);
       onClose();
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : 'Failed to record stock movement.');
     } finally {
       setSubmitting(false);
     }
