@@ -1,5 +1,6 @@
 import { type ComponentType, type FormEvent, useEffect, useState } from 'react';
 import { recordBatchStockMovement } from '../api';
+import { usePermissions } from '../session';
 import type {
   BatchMovementType,
   BatchStockItemPayload,
@@ -10,10 +11,7 @@ import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
   CloseIcon,
-  EyeIcon,
-  EyeOffIcon,
   type IconProps,
-  LockIcon,
   PlusIcon,
   RotateCcwIcon,
 } from './Icons';
@@ -47,27 +45,24 @@ export default function BatchStockModal({
   onClose,
   onRecorded,
 }: BatchStockModalProps) {
+  const { canRecordStock, receiptOnly } = usePermissions();
   const activeComponents = components.filter(component => component.active);
 
-  const [movementType, setMovementType] = useState<BatchMovementType>('ISSUE');
+  const [movementType, setMovementType] = useState<BatchMovementType>(receiptOnly ? 'RECEIPT' : 'ISSUE');
   const [referenceNumber, setReferenceNumber] = useState<string>('');
   const [reason, setReason] = useState<string>('');
   const [items, setItems] = useState<BatchFormItem[]>([{ componentId: '', quantity: '1' }]);
-  const [operatorToken, setOperatorToken] = useState<string>('');
-  const [showToken, setShowToken] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
 
   useEffect(() => {
-    setOperatorToken('');
-    setShowToken(false);
     if (!open) return;
-    setMovementType('ISSUE');
+    setMovementType(receiptOnly ? 'RECEIPT' : 'ISSUE');
     setReferenceNumber('');
     setReason('');
     setItems([{ componentId: activeComponents[0]?.id || '', quantity: '1' }]);
     setError('');
-  }, [open]);
+  }, [open, receiptOnly]);
 
   useEffect(() => {
     if (open && activeComponents.length > 0) {
@@ -90,7 +85,7 @@ export default function BatchStockModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, submitting, onClose]);
 
-  if (!open) {
+  if (!open || !canRecordStock) {
     return null;
   }
 
@@ -156,8 +151,7 @@ export default function BatchStockModal({
           referenceNumber: referenceNumber.trim(),
           reason: reason.trim(),
           items: normalizedItems,
-        },
-        operatorToken.trim()
+        }
       );
       await onRecorded(results);
       onClose();
@@ -207,7 +201,7 @@ export default function BatchStockModal({
             <div>
               <h4 className="form-section-title">Batch Operation</h4>
               <div className="type-selector-grid three-cols" role="group" aria-label="Batch movement type">
-                {BATCH_TYPES.map(({ value, label, hint, Icon }) => (
+                {BATCH_TYPES.filter(type => !receiptOnly || type.value === 'RECEIPT').map(({ value, label, hint, Icon }) => (
                   <button
                     key={value}
                     type="button"
@@ -330,37 +324,6 @@ export default function BatchStockModal({
               </div>
             )}
 
-            <div className="spec-section">
-              <div className="spec-header">
-                <span className="spec-header-title">
-                  <LockIcon />
-                  <span>Local operator credentials</span>
-                </span>
-              </div>
-              <div className="form-grid">
-                <label className="full-span">
-                  <span>Local stock operator token</span>
-                  <div className="token-input-wrap">
-                    <input
-                      type={showToken ? 'text' : 'password'}
-                      maxLength={64}
-                      autoComplete="off"
-                      value={operatorToken}
-                      onChange={event => setOperatorToken(event.target.value)}
-                      placeholder="64-character hex operator token from .env"
-                    />
-                    <button
-                      type="button"
-                      className="token-toggle-btn"
-                      onClick={() => setShowToken(prev => !prev)}
-                      aria-label={showToken ? 'Hide operator token' : 'Show operator token'}
-                    >
-                      {showToken ? <EyeOffIcon /> : <EyeIcon />}
-                    </button>
-                  </div>
-                </label>
-              </div>
-            </div>
           </div>
 
           <div className="modal-footer">

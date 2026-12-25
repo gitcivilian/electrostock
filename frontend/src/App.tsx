@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { listCategories, listComponents, request } from './api';
+import { AuthGate, ProfileScreen, UsersScreen } from './components/AccountScreens';
 import CategoryCatalog from './components/CategoryCatalog';
 import ComponentCatalog from './components/ComponentCatalog';
 import {
@@ -17,9 +18,10 @@ import {
 import InventoryDashboard from './components/InventoryDashboard';
 import StockMovementModal from './components/StockMovementModal';
 import StockMovements from './components/StockMovements';
-import type { Category, ComponentItem, HealthResponse } from './types';
+import { usePermissions } from './session';
+import type { Account, Category, ComponentItem, HealthResponse } from './types';
 
-type WorkspaceTab = 'dashboard' | 'components' | 'categories' | 'movements';
+type WorkspaceTab = 'dashboard' | 'components' | 'categories' | 'movements' | 'profile' | 'users';
 type ThemeMode = 'light' | 'dark';
 type HealthStatus = 'checking' | 'connected' | 'unavailable';
 
@@ -40,9 +42,20 @@ const PAGE_META: Record<WorkspaceTab, { eyebrow: string; title: string }> = {
     eyebrow: 'Audit Trail',
     title: 'Stock Movements',
   },
+  profile: { eyebrow: 'Account', title: 'Profile' },
+  users: { eyebrow: 'Administration', title: 'Users' },
 };
 
 export default function App() {
+  return <AuthGate>{(user, onUserChange, onSignOut) => (
+    <Workspace key={user.username} user={user} onUserChange={onUserChange} onSignOut={onSignOut} />
+  )}</AuthGate>;
+}
+
+function Workspace({ user, onUserChange, onSignOut }: {
+  user: Account; onUserChange: (user: Account) => void; onSignOut: () => void;
+}) {
+  const { canRecordStock } = usePermissions();
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem('electrostock-theme');
@@ -208,7 +221,7 @@ export default function App() {
             </div>
 
             <div className="topbar-actions">
-              <button
+              {canRecordStock && <button
                 type="button"
                 onClick={() => setQuickStockOpen(true)}
                 disabled={activeSelectableCount === 0}
@@ -220,7 +233,13 @@ export default function App() {
               >
                 <PlusIcon />
                 <span>Record Stock</span>
-              </button>
+              </button>}
+
+              <button type="button" className="secondary" onClick={() => setActiveTab('profile')}>Profile</button>
+              {user.role === 'ADMIN' && (
+                <button type="button" className="secondary" onClick={() => setActiveTab('users')}>Manage users</button>
+              )}
+              <button type="button" className="secondary" onClick={onSignOut}>Sign out</button>
 
               <div className="health-pill-group">
                 <p role="status" className={`health-pill ${healthStatus}`}>
@@ -413,6 +432,8 @@ export default function App() {
               onSwitchToComponents={() => setActiveTab('components')}
             />
           )}
+          {activeTab === 'profile' && <ProfileScreen user={user} onUserChange={onUserChange} />}
+          {activeTab === 'users' && user.role === 'ADMIN' && <UsersScreen currentUsername={user.username} />}
         </main>
 
         <footer className="app-footer">

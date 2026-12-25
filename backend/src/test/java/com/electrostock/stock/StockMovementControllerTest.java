@@ -15,12 +15,14 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -31,10 +33,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = StockMovementController.class, properties = "STOCK_LOCAL_OPERATOR_TOKEN=" + StockMovementControllerTest.TOKEN)
+@WebMvcTest(controllers = StockMovementController.class)
+@AutoConfigureMockMvc(addFilters = false)
 @Import({CatalogExceptionHandler.class, StockAuthorizationService.class})
 class StockMovementControllerTest {
-    static final String TOKEN = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static final RequestPostProcessor STOREKEEPER = request -> {
+        request.setUserPrincipal(() -> "store-1");
+        request.addUserRole("STOREKEEPER");
+        return request;
+    };
 
     @Autowired
     private MockMvc mvc;
@@ -51,7 +58,7 @@ class StockMovementControllerTest {
 
         when(stockService.recordReceipt(any(), eq(new StockActor("proc-1", StockRole.PROCUREMENT_OFFICER))))
             .thenReturn(receipt);
-        when(stockService.recordIssue(any(), eq(new StockActor("local-stock-operator", StockRole.STOREKEEPER))))
+        when(stockService.recordIssue(any(), eq(new StockActor("store-1", StockRole.STOREKEEPER))))
             .thenReturn(issue);
         when(stockService.recordReturn(any(), any())).thenReturn(ret);
         when(stockService.recordAdjustment(any(), eq(new StockActor("admin-1", StockRole.ADMIN))))
@@ -69,7 +76,7 @@ class StockMovementControllerTest {
             .andExpect(jsonPath("$.balanceAfter").value(50));
 
         mvc.perform(post("/api/stock/issues")
-                .header("Authorization", "Bearer " + TOKEN)
+                .with(STOREKEEPER)
                 .header("X-Actor-Role", "ADMIN")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"componentId\":\"cmp-1\",\"quantity\":10,\"referenceNumber\":\"WO-1\"}"))
@@ -78,7 +85,7 @@ class StockMovementControllerTest {
             .andExpect(jsonPath("$.balanceAfter").value(40));
 
         mvc.perform(post("/api/stock/returns")
-                .header("Authorization", "Bearer " + TOKEN)
+                .with(STOREKEEPER)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"componentId\":\"cmp-1\",\"quantity\":4,\"reason\":\"Unused spares\"}"))
             .andExpect(status().isCreated())
@@ -122,15 +129,6 @@ class StockMovementControllerTest {
             .andExpect(status().isUnauthorized());
         mvc.perform(write.header("Authorization", "Bearer wrong"))
             .andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/stock/receipts")
-                .header("Authorization", "Bearer " + TOKEN)
-                .with(request -> {
-                    request.setRemoteAddr("192.0.2.10");
-                    return request;
-                })
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"componentId\":\"cmp-1\",\"quantity\":1}"))
-            .andExpect(status().isUnauthorized());
         verifyNoInteractions(stockService);
     }
 
@@ -157,7 +155,7 @@ class StockMovementControllerTest {
             .thenReturn(List.of(movement("mov-2", StockMovementType.ISSUE, -10, 50, 40, "STOREKEEPER")));
 
         mvc.perform(post("/api/stock/issues")
-                .header("Authorization", "Bearer " + TOKEN)
+                .with(STOREKEEPER)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"componentId\":\"cmp-1\",\"quantity\":99}"))
             .andExpect(status().isConflict())
@@ -178,7 +176,7 @@ class StockMovementControllerTest {
         );
 
         mvc.perform(post("/api/stock/batch")
-                .header("Authorization", "Bearer " + TOKEN)
+                .with(STOREKEEPER)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"movementType\":\"ISSUE\",\"referenceNumber\":\"WO-9\",\"items\":[{\"componentId\":\"cmp-1\",\"quantity\":5}]}"))
             .andExpect(status().isCreated())

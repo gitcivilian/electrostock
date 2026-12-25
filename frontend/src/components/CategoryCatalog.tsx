@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react';
+import { usePermissions } from '../session';
 import {
   activateCategory,
   createCategory,
@@ -26,6 +27,7 @@ export interface CategoryCatalogProps {
 }
 
 export default function CategoryCatalog({ onCategoriesChanged }: CategoryCatalogProps) {
+  const { canManageCatalog } = usePermissions();
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<RecordStatusFilter>('ALL');
@@ -157,10 +159,10 @@ export default function CategoryCatalog({ onCategoriesChanged }: CategoryCatalog
           <h2 id="categories-heading">Category Catalog</h2>
           <p>Organize electronic parts into standardized families and soft-deactivate retired categories safely.</p>
         </div>
-        <button type="button" onClick={openCreateForm}>
+        {canManageCatalog && <button type="button" onClick={openCreateForm}>
           <PlusIcon />
           <span>New category</span>
-        </button>
+        </button>}
       </div>
 
       <div className="panel-body">
@@ -264,8 +266,8 @@ export default function CategoryCatalog({ onCategoriesChanged }: CategoryCatalog
               >
                 Reset filters
               </button>
-            ) : (
-              <button type="button" onClick={openCreateForm}>
+             ) : canManageCatalog && (
+               <button type="button" onClick={openCreateForm}>
                 <PlusIcon />
                 <span>Create category</span>
               </button>
@@ -280,7 +282,7 @@ export default function CategoryCatalog({ onCategoriesChanged }: CategoryCatalog
                   <th>Category Family</th>
                   <th>Assigned Parts</th>
                   <th>Status</th>
-                  <th className="actions-col">Actions</th>
+                  {canManageCatalog && <th className="actions-col">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -303,7 +305,7 @@ export default function CategoryCatalog({ onCategoriesChanged }: CategoryCatalog
                           {category.active ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      <td className="actions-col">
+                      {canManageCatalog && <td className="actions-col">
                         <div className="row-actions">
                           <button
                             type="button"
@@ -327,7 +329,7 @@ export default function CategoryCatalog({ onCategoriesChanged }: CategoryCatalog
                                 : 'Activate'}
                           </button>
                         </div>
-                      </td>
+                      </td>}
                     </tr>
                   ))}
               </tbody>
@@ -336,7 +338,7 @@ export default function CategoryCatalog({ onCategoriesChanged }: CategoryCatalog
         )}
       </div>
 
-      {formOpen && (
+      {canManageCatalog && formOpen && (
         <div
           className="modal-backdrop"
           onClick={event => {

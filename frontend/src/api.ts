@@ -1,5 +1,7 @@
 import type {
   ApiErrorBody,
+  Account,
+  AccountRole,
   BatchStockMovementPayload,
   Category,
   CategoryPayload,
@@ -16,29 +18,57 @@ import type {
 } from './types';
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, options);
+  const headers = new Headers(options.headers);
+  if (options.method && !['GET', 'HEAD', 'OPTIONS'].includes(options.method)) {
+    const csrf = await request<{ headerName: string; token: string }>('/api/auth/csrf');
+    headers.set(csrf.headerName, csrf.token);
+  }
+  const response = await fetch(path, { ...options, headers });
   const text = await response.text();
-  const body = text ? (JSON.parse(text) as T & ApiErrorBody) : null;
+  const body = text && response.headers.get('Content-Type')?.includes('json')
+    ? (JSON.parse(text) as T & ApiErrorBody) : null;
   if (!response.ok) {
-    throw new Error(
-      body?.errors?.join('; ') || body?.detail || `Request failed (${response.status})`
-    );
+    if (response.status === 401 && !path.startsWith('/api/auth/')) notifySessionExpired();
+    throw new ApiError(response.status, body?.errors?.join('; ') || body?.detail || `Request failed (${response.status})`);
   }
   return body as T;
+}
+
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export const SESSION_EXPIRED_EVENT = 'electrostock-session-expired';
+
+function notifySessionExpired() {
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
 }
 
 function jsonRequest<T>(
   path: string,
   method: string,
-  payload: unknown,
-  extraHeaders: Record<string, string> = {}
+  payload: unknown
 ): Promise<T> {
   return request<T>(path, {
     method,
-    headers: { 'Content-Type': 'application/json', ...extraHeaders },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
 }
+
+export const getSession = () => request<Account>('/api/auth/me');
+export const signIn = (username: string, password: string) =>
+  jsonRequest<Account>('/api/auth/login', 'POST', { username, password });
+export const signOut = () => request<void>('/api/auth/logout', { method: 'POST' });
+export const updateProfile = (displayName: string) =>
+  jsonRequest<Account>('/api/auth/me', 'PATCH', { displayName });
+export const listUsers = () => request<Account[]>('/api/admin/users');
+export const createUser = (input: Account & { password: string }) =>
+  jsonRequest<Account>('/api/admin/users', 'POST', input);
+export const updateUserRole = (username: string, role: AccountRole) =>
+  jsonRequest<Account>(`/api/admin/users/${encodeURIComponent(username)}/role`, 'PATCH', { role });
 
 function buildQuery(params: Record<string, string | number | boolean | undefined | null>): string {
   const searchParams = new URLSearchParams();
@@ -110,10 +140,6 @@ export function activateComponent(id: string): Promise<ComponentItem> {
   return request<ComponentItem>(`/api/components/${encodeURIComponent(id)}/activate`, { method: 'PATCH' });
 }
 
-function operatorHeaders(token?: string): Record<string, string> {
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 export interface ListMovementsParams {
   componentId?: string;
   movementType?: string;
@@ -136,27 +162,26 @@ export function listStockMovements({
   );
 }
 
-export function recordStockReceipt(payload: StockReceiptPayload, token?: string): Promise<StockMovement> {
-  return jsonRequest<StockMovement>('/api/stock/receipts', 'POST', payload, operatorHeaders(token));
+export function recordStockReceipt(payload: StockReceiptPayload): Promise<StockMovement> {
+  return jsonRequest<StockMovement>('/api/stock/receipts', 'POST', payload);
 }
 
-export function recordStockIssue(payload: StockIssuePayload, token?: string): Promise<StockMovement> {
-  return jsonRequest<StockMovement>('/api/stock/issues', 'POST', payload, operatorHeaders(token));
+export function recordStockIssue(payload: StockIssuePayload): Promise<StockMovement> {
+  return jsonRequest<StockMovement>('/api/stock/issues', 'POST', payload);
 }
 
-export function recordStockReturn(payload: StockReturnPayload, token?: string): Promise<StockMovement> {
-  return jsonRequest<StockMovement>('/api/stock/returns', 'POST', payload, operatorHeaders(token));
+export function recordStockReturn(payload: StockReturnPayload): Promise<StockMovement> {
+  return jsonRequest<StockMovement>('/api/stock/returns', 'POST', payload);
 }
 
-export function recordStockAdjustment(payload: StockAdjustmentPayload, token?: string): Promise<StockMovement> {
-  return jsonRequest<StockMovement>('/api/stock/adjustments', 'POST', payload, operatorHeaders(token));
+export function recordStockAdjustment(payload: StockAdjustmentPayload): Promise<StockMovement> {
+  return jsonRequest<StockMovement>('/api/stock/adjustments', 'POST', payload);
 }
 
 export function recordBatchStockMovement(
-  payload: BatchStockMovementPayload,
-  token?: string
+  payload: BatchStockMovementPayload
 ): Promise<StockMovement[]> {
-  return jsonRequest<StockMovement[]>('/api/stock/batch', 'POST', payload, operatorHeaders(token));
+  return jsonRequest<StockMovement[]>('/api/stock/batch', 'POST', payload);
 }
 
 export function reconcileComponentStock(componentId: string): Promise<StockReconciliation> {
@@ -170,6 +195,7 @@ export function fetchInventoryDashboard(): Promise<InventoryDashboardData> {
 export async function downloadCsvReport(path: string, fallbackFilename: string): Promise<void> {
   const response = await fetch(path);
   if (!response.ok) {
+    if (response.status === 401) notifySessionExpired();
     const text = await response.text();
     let detail = `Export failed (${response.status})`;
     try {

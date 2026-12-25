@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { exportMovementsCsv, listStockMovements, reconcileComponentStock } from '../api';
+import { usePermissions } from '../session';
 import type {
   ComponentItem,
   StockMovement,
@@ -69,6 +70,7 @@ export default function StockMovements({
   onStockChanged,
   onSwitchToComponents,
 }: StockMovementsProps) {
+  const { canRecordStock } = usePermissions();
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [reconciliation, setReconciliation] = useState<StockReconciliation | null>(null);
   const [search, setSearch] = useState<string>('');
@@ -229,6 +231,7 @@ export default function StockMovements({
             <DownloadIcon />
             <span>{exporting ? 'Exporting…' : 'Export CSV'}</span>
           </button>
+          {canRecordStock && <>
           <button
             type="button"
             className="secondary"
@@ -242,6 +245,7 @@ export default function StockMovements({
             <PlusIcon />
             <span>Record movement</span>
           </button>
+          </>}
         </div>
       </div>
 
@@ -412,7 +416,7 @@ export default function StockMovements({
                 Reset filters
               </button>
             ) : (
-              activeComponents.length > 0 && (
+              canRecordStock && activeComponents.length > 0 && (
                 <button type="button" onClick={() => setModalOpen(true)}>
                   <PlusIcon />
                   <span>Record first movement</span>

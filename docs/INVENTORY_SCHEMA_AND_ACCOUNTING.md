@@ -175,12 +175,12 @@ Every component starts with `currentStock = 0` and `ledgerSequence = 0`. All bal
 
 ### 4.2 Role Authorization Matrix (`StockAuthorizationService`)
 
-Actor identity is resolved from `HttpServletRequest.getUserPrincipal()` (with verified roles `ADMIN`, `ADMINISTRATOR`, `STOREKEEPER`, `PROCUREMENT_OFFICER`, `REQUESTER`, with optional `ROLE_` prefix) or, for loopback (`127.0.0.1`) local development, an `Authorization: Bearer <STOCK_LOCAL_OPERATOR_TOKEN>` credential (64-character hex value configured in `.env`), which authenticates as `local-stock-operator` (`STOREKEEPER`). Missing or invalid credentials return `401 Unauthorized`; an authenticated principal without a recognized or allowed role fails with `403 Forbidden` (`ForbiddenOperationException`).
+Actor identity and role come from the authenticated Spring Security session. Usernames are recorded in the ledger; historical entries created with the retired local operator token keep their original actor. A missing session or disallowed role cannot record stock. See [the authentication API](API.md#account-and-session-apiauth) for session and CSRF requirements.
 
 | Role | `RECEIPT` | `ISSUE` | `RETURN` | `ADJUSTMENT` |
 | --- | --- | --- | --- | --- |
 | `ADMIN` | Allowed | Allowed | Allowed | Allowed |
-| `STOREKEEPER` (and local operator token) | Allowed | Allowed | Allowed | Allowed |
+| `STOREKEEPER` | Allowed | Allowed | Allowed | Allowed |
 | `PROCUREMENT_OFFICER` | Allowed | Denied (`403`) | Denied (`403`) | Denied (`403`) |
 | `REQUESTER` | Denied (`403`) | Denied (`403`) | Denied (`403`) | Denied (`403`) |
 | *Unauthenticated / missing token* | Rejected (`401`) | Rejected (`401`) | Rejected (`401`) | Rejected (`401`) |

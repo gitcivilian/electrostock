@@ -11,7 +11,7 @@ npm run dev
 
 Start MongoDB using the [root setup instructions](../README.md#run-on-windows), then start Spring Boot on port 8080. Open http://127.0.0.1:5173 and look for **MongoDB Connected**. Use **Re-check connection** to retry after starting either service.
 
-To record stock locally, enter the token configured using the [stock setup instructions](../README.md#local-stock-writes). The form does not store the token between uses.
+Use the [first sign-in instructions](../README.md#first-sign-in) to create the first administrator, then sign in through the React app. Available catalog, stock, and account actions depend on your role.
 
 ## Files
 

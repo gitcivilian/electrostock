@@ -5,6 +5,7 @@ import {
   recordStockReceipt,
   recordStockReturn,
 } from '../api';
+import { usePermissions } from '../session';
 import type {
   ComponentItem,
   SelectableStockComponent,
@@ -15,10 +16,7 @@ import {
   ArrowDownLeftIcon,
   ArrowUpRightIcon,
   CloseIcon,
-  EyeIcon,
-  EyeOffIcon,
   type IconProps,
-  LockIcon,
   RotateCcwIcon,
   SlidersIcon,
 } from './Icons';
@@ -50,6 +48,7 @@ export default function StockMovementModal({
   onClose,
   onRecorded,
 }: StockMovementModalProps) {
+  const { canRecordStock, receiptOnly } = usePermissions();
   const activeComponents = components.filter(component => component.active);
   const selectableComponents: SelectableStockComponent[] =
     initialComponent && !activeComponents.some(c => c.id === initialComponent.id)
@@ -63,14 +62,10 @@ export default function StockMovementModal({
   const [referenceNumber, setReferenceNumber] = useState<string>('');
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
   const [reason, setReason] = useState<string>('');
-  const [operatorToken, setOperatorToken] = useState<string>('');
-  const [showToken, setShowToken] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
 
   useEffect(() => {
-    setOperatorToken('');
-    setShowToken(false);
     if (!open) return;
     setMovementType('RECEIPT');
     setComponentId(initialComponent?.id || selectableComponents[0]?.id || '');
@@ -80,7 +75,7 @@ export default function StockMovementModal({
     setIdempotencyKey('');
     setReason('');
     setError('');
-  }, [open, initialComponent?.id]);
+  }, [open, initialComponent?.id, receiptOnly]);
 
   useEffect(() => {
     if (open && !componentId && selectableComponents.length > 0) {
@@ -99,7 +94,7 @@ export default function StockMovementModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, submitting, onClose]);
 
-  if (!open) {
+  if (!open || !canRecordStock) {
     return null;
   }
 
@@ -141,7 +136,6 @@ export default function StockMovementModal({
       return;
     }
 
-    const token = operatorToken.trim();
     const trimmedRef = referenceNumber.trim();
     const trimmedReason = reason.trim();
 
@@ -163,8 +157,7 @@ export default function StockMovementModal({
             quantityDelta: parsedDelta,
             referenceNumber: trimmedRef,
             reason: trimmedReason,
-          },
-          token
+          }
         );
       } else {
         if (Number.isNaN(parsedQty) || parsedQty < 1) {
@@ -180,8 +173,7 @@ export default function StockMovementModal({
               referenceNumber: trimmedRef,
               idempotencyKey: idempotencyKey.trim() || null,
               reason: trimmedReason,
-            },
-            token
+            }
           );
         } else if (movementType === 'ISSUE') {
           result = await recordStockIssue(
@@ -190,8 +182,7 @@ export default function StockMovementModal({
               quantity: parsedQty,
               referenceNumber: trimmedRef,
               reason: trimmedReason,
-            },
-            token
+            }
           );
         } else {
           result = await recordStockReturn(
@@ -200,8 +191,7 @@ export default function StockMovementModal({
               quantity: parsedQty,
               referenceNumber: trimmedRef,
               reason: trimmedReason,
-            },
-            token
+            }
           );
         }
       }
@@ -254,7 +244,7 @@ export default function StockMovementModal({
             <div>
               <h4 className="form-section-title">Movement Type</h4>
               <div className="type-selector-grid" role="group" aria-label="Stock movement type">
-                {MOVEMENT_TYPES.map(({ value, label, hint, Icon }) => (
+                {MOVEMENT_TYPES.filter(type => !receiptOnly || type.value === 'RECEIPT').map(({ value, label, hint, Icon }) => (
                   <button
                     key={value}
                     type="button"
@@ -416,37 +406,6 @@ export default function StockMovementModal({
               </label>
             </div>
 
-            <div className="spec-section">
-              <div className="spec-header">
-                <span className="spec-header-title">
-                  <LockIcon />
-                  <span>Local operator credentials</span>
-                </span>
-              </div>
-              <div className="form-grid">
-                <label className="full-span">
-                  <span>Local stock operator token</span>
-                  <div className="token-input-wrap">
-                    <input
-                      type={showToken ? 'text' : 'password'}
-                      maxLength={64}
-                      autoComplete="off"
-                      value={operatorToken}
-                      onChange={event => setOperatorToken(event.target.value)}
-                      placeholder="64-character hex operator token from .env"
-                    />
-                    <button
-                      type="button"
-                      className="token-toggle-btn"
-                      onClick={() => setShowToken(prev => !prev)}
-                      aria-label={showToken ? 'Hide operator token' : 'Show operator token'}
-                    >
-                      {showToken ? <EyeOffIcon /> : <EyeIcon />}
-                    </button>
-                  </div>
-                </label>
-              </div>
-            </div>
           </div>
 
           <div className="modal-footer">

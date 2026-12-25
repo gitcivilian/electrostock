@@ -2,7 +2,7 @@
 
 Electronics inventory and procurement management university project.
 
-**Current milestone: basic setup for Members 1 and 2.**
+**Current milestone: inventory workspace with team login and role-based access.**
 
 | Member | Name / GitHub | Setup ownership |
 | --- | --- | --- |
@@ -10,11 +10,11 @@ Electronics inventory and procurement management university project.
 | 2 | Ganamoorthy / `Ganamoorthy` | React/Vite foundation, landing page, backend connection check |
 | 3 | Name / GitHub to be added | Supplier and procurement module; work planned |
 
-Member 3's implementation has not started. The component and category catalog and stock movements use MongoDB; team login and procurement remain future milestones.
+The inventory workspace and user accounts use MongoDB. Member 3's supplier and procurement module remains planned.
 
 ## Separate tasks for the three members
 
-Each member owns the Spring Boot APIs, React screens, tests, and documentation for their assigned features. Checked items below are completed setup; unchecked items are planned development.
+Each member owns the Spring Boot APIs, React screens, tests, and documentation for their assigned features. Checked items are implemented; unchecked items are planned.
 
 ### Member 1 — Dilukshan (`gitcivilian`)
 
@@ -22,13 +22,13 @@ Each member owns the Spring Boot APIs, React screens, tests, and documentation f
 
 - [x] Set up the Spring Boot backend, Maven launchers, and health endpoint test.
 - [x] Initialize Git rules, shared setup documentation, and backend CI.
-- [ ] Implement user persistence and secure password hashing.
-- [ ] Implement login/logout and server-side authorization with Spring Security.
-- [ ] Define administrator, storekeeper, requester, and procurement-officer permissions.
-- [ ] Build login, profile, and administrator user/role management screens.
-- [ ] Integrate protected navigation and shared access/error states.
-- [ ] Test authentication and restricted endpoints.
-- [ ] Coordinate CI, deployment configuration, and final setup documentation.
+- [x] Implement user persistence and secure password hashing.
+- [x] Implement login/logout and server-side authorization with Spring Security.
+- [x] Define administrator, storekeeper, requester, and procurement-officer permissions.
+- [x] Build login, profile, and administrator user/role management screens.
+- [x] Integrate protected navigation and shared access/error states.
+- [x] Test authentication and restricted endpoints.
+- [x] Coordinate CI, deployment configuration, and final setup documentation.
 
 ### Member 2 — Ganamoorthy (`Ganamoorthy`)
 
@@ -94,6 +94,8 @@ Open two PowerShell terminals from the repository root.
 
 **Backend**
 
+Before the first start, set up the [initial administrator account](#first-sign-in).
+
 ```powershell
 cd backend
 .\mvnw.cmd spring-boot:run
@@ -113,11 +115,22 @@ Vite forwards `/actuator` and `/api` requests to Spring Boot on port 8080. Both 
 
 On Linux/macOS, copy `.env.example` to `.env` and replace both placeholders with different random hex passwords (for example, generate each with `openssl rand -hex 32`). Use the same Compose command, then run `sh ./mvnw spring-boot:run` inside `backend`. The launcher requires `curl`, `tar`, and `sha512sum` or `shasum`. Maven 3.9.11 is downloaded to ignored `backend/.tools/` and checksum-verified.
 
-## Local stock writes
+## First sign-in
 
-Until team login is available, local stock writes are disabled unless a local operator token is configured. Generate a separate random 32-byte value, encode it as 64 hexadecimal characters, and set `STOCK_LOCAL_OPERATOR_TOKEN` in the Git-ignored root `.env`. `openssl rand -hex 32` can generate the value. Restart Spring Boot and enter the token in the **Record Stock Movement** form. The server assigns the `STOREKEEPER` role; the form does not save the token. Use this token only with both servers on loopback and never enable it behind a public proxy.
+Before your first Spring Boot startup, add `ELECTROSTOCK_BOOTSTRAP_ADMIN_PASSWORD` to the Git-ignored root `.env` or set it in the backend environment. Use a unique random value of at least 12 characters and at most 72 UTF-8 bytes (32 random bytes encoded as hex is a suitable choice). Startup creates the `admin` account once; changing this setting does not reset an existing account. Remove the bootstrap setting after creation and keep the password in a password manager. Sign in as `admin` and use **Manage users** to create named accounts. The old local stock operator token is no longer used.
+
+| Role | Inventory access |
+| --- | --- |
+| Administrator | Manage users and roles, edit the catalog, and record all stock movements |
+| Storekeeper | Edit the catalog and record all stock movements |
+| Procurement officer | Record stock receipts (including batch receipts) and view inventory |
+| Requester | View inventory, stock history, and reports |
 
 If you override `MONGODB_URI`, use a MongoDB replica set or sharded cluster for stock writes. A standalone MongoDB server cannot commit both writes together.
+
+### Deployment configuration
+
+Serve the built React app and proxy `/api` and `/actuator/health` from the **same HTTPS origin**. Keep Spring Boot and MongoDB on a private network or on loopback, configure the MongoDB URI and the bootstrap password through your secret store, and set `SESSION_COOKIE_SECURE=true`. Rate-limit `POST /api/auth/login` at the HTTPS proxy. Sessions expire after 30 minutes of inactivity and are held in the backend process; restarting it signs users out. Use one backend instance unless you add shared session storage.
 
 ## Verify
 
@@ -129,7 +142,7 @@ If you override `MONGODB_URI`, use a MongoDB replica set or sharded cluster for 
 npm run build
 ```
 
-Backend unit tests run without MongoDB. CI also starts the local replica set to verify transaction rollback and concurrent stock issues. To run those integration tests locally, set `STOCK_TEST_MONGODB_URI` to a disposable test database on a replica set before running Maven. To verify the live application connection, open the health URL above and expect `{"status":"UP"}`. The frontend build generates `frontend/dist/`; a static deployment needs a reverse proxy for backend requests.
+Backend unit and security tests run without MongoDB. CI also starts the local replica set to verify account persistence, transaction rollback, and concurrent stock issues. To run those integration tests locally, set `STOCK_TEST_MONGODB_URI` to a disposable test database on a replica set before running Maven. To verify the live application connection, open the health URL above and expect `{"status":"UP"}`. The frontend build generates `frontend/dist/`; a static deployment needs a reverse proxy for backend requests.
 
 ## Structure
 
