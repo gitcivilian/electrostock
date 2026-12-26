@@ -2241,3 +2241,19 @@ th {
     grid-template-columns: 1fr;
   }
 }
+.account-login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.account-login .account-panel { width: min(100%, 30rem); }
+.account-panel { padding: clamp(1rem, 3vw, 2rem); }
+.account-panel h2, .account-panel h3, .account-panel h4 { margin-block: 1rem .5rem; }
+.account-form { display: grid; gap: .9rem; max-width: 32rem; margin-block: 1rem; }
+.account-form label { display: grid; gap: .3rem; }
+.account-form button { justify-self: start; }
+.account-users { display: grid; gap: .75rem; padding-inline-start: 0; list-style: none; }
+.account-users li, .account-role { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.account-session-error { padding: .5rem 1rem; text-align: center; }

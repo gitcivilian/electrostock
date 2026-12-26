@@ -65,7 +65,7 @@ class StockServiceTest {
             componentRepository,
             stockMovementRepository,
             mongoTemplate,
-            new StockAuthorizationService("")
+            new StockAuthorizationService()
         );
     }
 

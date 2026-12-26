@@ -194,3 +194,10 @@ export interface InventoryDashboardData {
   categoryBreakdown: CategoryStockSummary[];
   recentMovements: StockMovement[];
 }
+export type AccountRole = 'ADMIN' | 'STOREKEEPER' | 'PROCUREMENT_OFFICER' | 'REQUESTER';
+
+export interface Account {
+  username: string;
+  displayName: string;
+  role: AccountRole;
+}

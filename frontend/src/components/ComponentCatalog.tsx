@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react';
+import { usePermissions } from '../session';
 import {
   activateComponent,
   createComponent,
@@ -78,6 +79,7 @@ export default function ComponentCatalog({
   onSwitchToCategories,
   onViewHistory,
 }: ComponentCatalogProps) {
+  const { canManageCatalog, canRecordStock } = usePermissions();
   const [components, setComponents] = useState<ComponentItem[]>([]);
   const [search, setSearch] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
@@ -337,10 +339,10 @@ export default function ComponentCatalog({
             <DownloadIcon />
             <span>{exporting ? 'Exporting…' : 'Export CSV'}</span>
           </button>
-          <button type="button" onClick={openCreateForm} disabled={activeCategories.length === 0}>
+          {canManageCatalog && <button type="button" onClick={openCreateForm} disabled={activeCategories.length === 0}>
             <PlusIcon />
             <span>New component</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -467,7 +469,7 @@ export default function ComponentCatalog({
                 Reset filters
               </button>
             ) : (
-              activeCategories.length > 0 && (
+              canManageCatalog && activeCategories.length > 0 && (
                 <button type="button" onClick={openCreateForm}>
                   <PlusIcon />
                   <span>Add component</span>
@@ -574,7 +576,7 @@ export default function ComponentCatalog({
 
                     <div className="component-card-footer" style={{ marginTop: 12 }}>
                       <div className="row-actions">
-                        <button
+                        {canRecordStock && <button
                           type="button"
                           className="small"
                           onClick={() => setStockTarget(component)}
@@ -582,7 +584,7 @@ export default function ComponentCatalog({
                         >
                           <SwapIcon size={13} />
                           <span>Stock</span>
-                        </button>
+                        </button>}
                         {onViewHistory && (
                           <button
                             type="button"
@@ -595,7 +597,7 @@ export default function ComponentCatalog({
                           </button>
                         )}
                       </div>
-                      <div className="row-actions">
+                      {canManageCatalog && <div className="row-actions">
                         <button
                           type="button"
                           className="secondary small"
@@ -617,7 +619,7 @@ export default function ComponentCatalog({
                               ? 'Deactivate'
                               : 'Activate'}
                         </button>
-                      </div>
+                      </div>}
                     </div>
                   </div>
                 </article>
@@ -627,7 +629,7 @@ export default function ComponentCatalog({
         )}
       </div>
 
-      {formOpen && (
+      {canManageCatalog && formOpen && (
         <div
           className="modal-backdrop"
           onClick={event => {
